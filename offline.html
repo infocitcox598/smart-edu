@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline — Smart Edu</title>
+    <meta name="theme-color" content="#142B4F" />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        font-family: system-ui, -apple-system, 'Hind Siliguri', 'Segoe UI', sans-serif;
+        background: #F5F7FB;
+        color: #172033;
+      }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0B1220; color: #F1F5F9; }
+        .card { background: #121C2E; border-color: #22304A; }
+        .desc { color: #94A3B8; }
+        .secondary { color: #CBD5E1; border-color: #334155; }
+      }
+      .card {
+        width: 100%;
+        max-width: 440px;
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 16px;
+        padding: 36px 28px;
+        text-align: center;
+      }
+      .mark {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 20px;
+        border-radius: 16px;
+        background: #142B4F;
+        display: grid;
+        place-items: center;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .bn-title {
+        margin: 0 0 12px;
+        font-size: 16px;
+        font-weight: 600;
+        color: #2563EB;
+      }
+      .desc {
+        margin: 0 0 24px;
+        font-size: 14px;
+        line-height: 1.65;
+        color: #526078;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      button, a {
+        min-height: 44px;
+        padding: 0 20px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid transparent;
+      }
+      .primary {
+        background: #142B4F;
+        color: #FFFFFF;
+      }
+      .secondary {
+        background: transparent;
+        color: #172033;
+        border-color: #CBD5E1;
+      }
+      .note {
+        margin-top: 22px;
+        font-size: 12px;
+        color: #64748B;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="mark" aria-hidden="true">
+        <svg width="36" height="36" viewBox="0 0 128 128" fill="none">
+          <path d="M64 26L56 42L64 52L72 42L64 26Z" fill="#D4AF37"/>
+          <path d="M35 44L61 59V92L35 77V44Z" stroke="#D4AF37" stroke-width="6" stroke-linejoin="round"/>
+          <path d="M93 44L67 59V92L93 77V44Z" stroke="#D4AF37" stroke-width="6" stroke-linejoin="round"/>
+          <path d="M27 50V82L64 103L101 82V50" stroke="#D4AF37" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1>You are currently offline</h1>
+      <p class="bn-title">আপনি এখন অফলাইনে আছেন</p>
+      <p class="desc">
+        This page has not been cached for offline access yet. Your saved academic data inside IndexedDB remains completely safe on this device.
+      </p>
+      <div class="actions">
+        <button class="primary" type="button" onclick="window.location.reload()">Try Again</button>
+        <a class="secondary" href="/">Open Home</a>
+      </div>
+      <div class="note">Smart Edu · Smart Result Management System</div>
+    </main>
+  </body>
+</html>

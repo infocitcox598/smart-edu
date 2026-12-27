@@ -1,0 +1,50 @@
+/* Smart Edu — Print Stylesheet Foundation (PDF & Physical Printing) */
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    font-size: 11pt;
+  }
+
+  .sidebar,
+  .sidebar-backdrop,
+  .topbar,
+  .mobile-bottom-nav,
+  .system-banner,
+  .toast-container,
+  .modal-root,
+  .no-print,
+  .page-actions,
+  .btn {
+    display: none !important;
+  }
+
+  .main-area {
+    margin-left: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  .page-content {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .card,
+  .kpi-card {
+    border: 1px solid #CBD5E1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    background: #FFFFFF !important;
+  }
+
+  a {
+    color: #000000 !important;
+    text-decoration: none !important;
+  }
+}

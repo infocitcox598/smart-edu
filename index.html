@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Smart Edu — Smart Result Management System</title>
+    <meta name="description" content="Offline-first educational result management Progressive Web Application for schools, madrasas, and general educational institutions." />
+    <meta property="og:title" content="Smart Edu — Smart Result Management System" />
+    <meta property="og:description" content="Offline-first educational result management Progressive Web Application for schools, madrasas, and general educational institutions." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- PWA & Mobile Metadata -->
+    <meta name="theme-color" content="#142B4F" id="meta-theme-color" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Smart Edu" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- Manifest & Icons -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/assets/icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png" />
+
+    <!-- Typography: Plus Jakarta Sans (Latin), Hind Siliguri (Bengali), JetBrains Mono (Tabular Numerals) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    <!-- Prevent theme flash before ES module executes -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('smartedu_ui_theme');
+          var lang = localStorage.getItem('smartedu_ui_lang');
+          if (saved === 'dark' || saved === 'light') {
+            document.documentElement.setAttribute('data-theme', saved);
+            if (saved === 'dark') document.documentElement.classList.add('dark');
+          }
+          if (lang === 'bn' || lang === 'en') {
+            document.documentElement.setAttribute('lang', lang);
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Modular Smart Edu Stylesheets -->
+    <link rel="stylesheet" href="/css/main.css" />
+  </head>
+  <body>
+    <noscript>
+      <div class="noscript-fallback">
+        <h1>Smart Edu</h1>
+        <p>JavaScript is required to run Smart Edu and access your local IndexedDB database. Please enable JavaScript in your browser settings.</p>
+      </div>
+    </noscript>
+
+    <!-- Application Root Mount -->
+    <div id="app" class="app-root" aria-live="polite">
+      <div class="boot-screen" id="boot-screen">
+        <div class="boot-logo-wrap">
+          <img src="/assets/icons/icon-192.png" alt="Smart Edu" width="64" height="64" class="boot-logo" />
+        </div>
+        <div class="boot-title">Smart Edu</div>
+        <div class="boot-subtitle">Initializing local database...</div>
+      </div>
+    </div>
+
+    <!-- Global Toast & Dialog Portal -->
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+    <div id="modal-root" class="modal-root" hidden></div>
+
+    <!-- Smart Edu Modular Application Entry -->
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

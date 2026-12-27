@@ -1,0 +1,6 @@
+{
+  "name": "Smart Edu",
+  "description": "Smart Result Management System — Offline-first educational result management Progressive Web Application for schools and madrasas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

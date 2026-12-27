@@ -1,0 +1,146 @@
+/* Smart Edu — Theme Tokens (Light & Dark Mode) */
+
+:root {
+  /* Brand Palette */
+  --brand-navy: #142B4F;
+  --brand-navy-hover: #0E1F3A;
+  --brand-navy-soft: rgba(20, 43, 79, 0.08);
+  --brand-royal: #2563EB;
+  --brand-royal-hover: #1D4ED8;
+  --brand-royal-soft: rgba(37, 99, 235, 0.10);
+  --brand-gold: #D4AF37;
+  --brand-gold-deep: #A6861E;
+  --brand-gold-soft: rgba(212, 175, 55, 0.14);
+
+  /* Light Theme Surfaces (60-30-10) */
+  --bg-canvas: #F5F7FB;
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #F8FAFC;
+  --bg-surface-hover: #F1F5F9;
+  --bg-sidebar: #142B4F;
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --bg-sidebar-active: rgba(255, 255, 255, 0.14);
+  --bg-header: rgba(255, 255, 255, 0.94);
+  --bg-input: #FFFFFF;
+  --bg-segmented: #EEF2F7;
+  --bg-overlay: rgba(15, 23, 42, 0.50);
+
+  /* Borders */
+  --border-color: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --border-subtle: #EEF2F6;
+  --border-sidebar: rgba(255, 255, 255, 0.10);
+
+  /* Typography Colors */
+  --text-primary: #172033;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --text-inverse: #FFFFFF;
+  --text-sidebar: rgba(241, 245, 249, 0.86);
+  --text-sidebar-muted: rgba(203, 213, 225, 0.72);
+  --text-sidebar-active: #FFFFFF;
+
+  /* Semantic Colors (paired with text/icon, never hue alone) */
+  --color-success: #15803D;
+  --color-success-bg: #F0FDF4;
+  --color-success-border: #BBF7D0;
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-border: #FDE68A;
+  --color-danger: #B91C1C;
+  --color-danger-bg: #FEF2F2;
+  --color-danger-border: #FECACA;
+  --color-info: #1D4ED8;
+  --color-info-bg: #EFF6FF;
+  --color-info-border: #BFDBFE;
+
+  /* Shadows (Single-elevation restraint) */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14);
+
+  /* Font Stacks */
+  --font-latin: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-bengali: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-latin), var(--font-bengali);
+
+  /* Layout & Spacing */
+  --sidebar-width: 256px;
+  --header-height: 60px;
+  --mobile-header-height: 54px;
+  --mobile-bottom-nav-height: 60px;
+  --content-max-width: 1280px;
+
+  /* Border Radii */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 140ms var(--ease-out);
+  --t-normal: 200ms var(--ease-out);
+}
+
+html[lang="bn"] {
+  --font-sans: var(--font-bengali), var(--font-latin);
+}
+
+/* Dark Theme */
+html[data-theme="dark"],
+html.dark {
+  --brand-navy: #1E3A6D;
+  --brand-navy-hover: #274B8C;
+  --brand-navy-soft: rgba(59, 130, 246, 0.16);
+  --brand-royal: #3B82F6;
+  --brand-royal-hover: #60A5FA;
+  --brand-royal-soft: rgba(59, 130, 246, 0.16);
+  --brand-gold: #E0BF52;
+  --brand-gold-deep: #E0BF52;
+  --brand-gold-soft: rgba(224, 191, 82, 0.15);
+
+  --bg-canvas: #0B1220;
+  --bg-surface: #121C2E;
+  --bg-surface-alt: #162238;
+  --bg-surface-hover: #1C2B46;
+  --bg-sidebar: #0E1729;
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --bg-sidebar-active: rgba(59, 130, 246, 0.18);
+  --bg-header: rgba(18, 28, 46, 0.94);
+  --bg-input: #0F182A;
+  --bg-segmented: #0F182A;
+  --bg-overlay: rgba(2, 6, 23, 0.70);
+
+  --border-color: #22314C;
+  --border-strong: #32476B;
+  --border-subtle: #1B2840;
+  --border-sidebar: #1D2B44;
+
+  --text-primary: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --text-inverse: #FFFFFF;
+  --text-sidebar: #CBD5E1;
+  --text-sidebar-muted: #7F93B0;
+  --text-sidebar-active: #FFFFFF;
+
+  --color-success: #4ADE80;
+  --color-success-bg: rgba(22, 163, 74, 0.14);
+  --color-success-border: rgba(74, 222, 128, 0.28);
+  --color-warning: #FBBF24;
+  --color-warning-bg: rgba(217, 119, 6, 0.14);
+  --color-warning-border: rgba(251, 191, 36, 0.28);
+  --color-danger: #F87171;
+  --color-danger-bg: rgba(220, 38, 38, 0.14);
+  --color-danger-border: rgba(248, 113, 113, 0.30);
+  --color-info: #60A5FA;
+  --color-info-bg: rgba(59, 130, 246, 0.14);
+  --color-info-border: rgba(96, 165, 250, 0.30);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.50);
+}
