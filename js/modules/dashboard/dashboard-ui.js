@@ -30,6 +30,8 @@ function getActivityIcon(type) {
       return 'layers';
     case ACTIVITY_TYPES.EXAMS_UPDATED:
       return 'clipboardList';
+    case ACTIVITY_TYPES.SUBJECTS_UPDATED:
+      return 'bookOpen';
     case ACTIVITY_TYPES.MARKS_UPDATED:
       return 'edit';
     case ACTIVITY_TYPES.DATABASE_MIGRATION:
@@ -97,7 +99,9 @@ export async function renderDashboardModule(container) {
       value: formatNumber(counts.subjects || 0, numFmt),
       iconName: 'bookOpen',
       tone: 'kpi-tone-indigo',
-      note: counts.subjects ? '' : t('kpiEmptyNote', lang),
+      note: counts.subjects
+        ? `${formatNumber(counts.subjects, numFmt)} ${lang === 'bn' ? 'টি নিবন্ধিত বিষয়' : 'subjects configured'}`
+        : (lang === 'bn' ? 'বিষয় যোগ করুন' : 'Add subjects'),
       route: 'subjects',
     },
     {
@@ -133,7 +137,6 @@ export async function renderDashboardModule(container) {
 
   const upcomingModules = [
     { id: 'students', labelKey: 'navStudents', iconName: 'users' },
-    { id: 'subjects', labelKey: 'navSubjects', iconName: 'bookOpen' },
     { id: 'results', labelKey: 'navResults', iconName: 'award' },
     { id: 'reports', labelKey: 'navReports', iconName: 'barChart' },
     { id: 'documents', labelKey: 'navDocuments', iconName: 'fileText' },

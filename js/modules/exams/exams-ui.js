@@ -630,7 +630,18 @@ function openSubjectMappingModal(container, snapshot, exam, existing = null) {
               <select id="esub-pick" class="form-select">
                 <option value="">${escapeHtml(L(lang, '— নিজে নাম লিখুন —', '— Enter manually —'))}</option>
                 ${classSubjects.map((s) => `
-                  <option value="${escapeHtml(s.id)}" data-name="${escapeHtml(displayEntityName(s, lang))}" data-code="${escapeHtml(s.code || '')}" ${existing?.subjectId === s.id ? 'selected' : ''}>
+                  <option
+                    value="${escapeHtml(s.id)}"
+                    data-name="${escapeHtml(displayEntityName(s, lang))}"
+                    data-code="${escapeHtml(s.code || '')}"
+                    data-full="${escapeHtml(s.fullMarks ?? '')}"
+                    data-pass="${escapeHtml(s.passMarks ?? '')}"
+                    data-written="${escapeHtml(s.writtenFull ?? '')}"
+                    data-mcq="${escapeHtml(s.mcqFull ?? '')}"
+                    data-practical="${escapeHtml(s.practicalFull ?? '')}"
+                    data-hifz="${escapeHtml(s.hifz || '')}"
+                    ${existing?.subjectId === s.id ? 'selected' : ''}
+                  >
                     ${escapeHtml(displayEntityName(s, lang))}${s.code ? ` (${escapeHtml(s.code)})` : ''}
                   </option>
                 `).join('')}
@@ -710,6 +721,22 @@ function openSubjectMappingModal(container, snapshot, exam, existing = null) {
         if (!opt || !opt.value) return;
         if (nameInput) nameInput.value = opt.getAttribute('data-name') || '';
         if (codeInput) codeInput.value = opt.getAttribute('data-code') || '';
+        const dFull = opt.getAttribute('data-full');
+        const dPass = opt.getAttribute('data-pass');
+        const dWritten = opt.getAttribute('data-written');
+        const dMcq = opt.getAttribute('data-mcq');
+        const dPractical = opt.getAttribute('data-practical');
+        const dHifz = opt.getAttribute('data-hifz');
+        if (fullInput && dFull) fullInput.value = dFull;
+        if (passInput && dPass) passInput.value = dPass;
+        const wEl = root.querySelector('#esub-written');
+        const mEl = root.querySelector('#esub-mcq');
+        const pEl = root.querySelector('#esub-practical');
+        const hEl = root.querySelector('#esub-hifz');
+        if (wEl) wEl.value = dWritten || '';
+        if (mEl) mEl.value = dMcq || '';
+        if (pEl) pEl.value = dPractical || '';
+        if (hEl) hEl.value = dHifz || '';
       });
 
       root.querySelectorAll('[data-quick-full]').forEach((btn) => {

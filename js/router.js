@@ -8,7 +8,7 @@ export const ROUTES = [
   { id: 'institution', group: 'main', labelKey: 'navInstitution', icon: 'building', ready: true },
   { id: 'academic', group: 'academic', labelKey: 'navAcademic', icon: 'layers', ready: true },
   { id: 'students', group: 'academic', labelKey: 'navStudents', icon: 'users', ready: false },
-  { id: 'subjects', group: 'academic', labelKey: 'navSubjects', icon: 'bookOpen', ready: false },
+  { id: 'subjects', group: 'academic', labelKey: 'navSubjects', icon: 'bookOpen', ready: true },
   { id: 'exams', group: 'academic', labelKey: 'navExams', icon: 'clipboardList', ready: true },
   { id: 'marks', group: 'academic', labelKey: 'navMarks', icon: 'edit', ready: true },
   { id: 'results', group: 'academic', labelKey: 'navResults', icon: 'award', ready: false },
