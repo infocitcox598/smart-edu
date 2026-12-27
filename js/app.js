@@ -35,6 +35,7 @@ let lastRenderedShellKey = '';
 let exitModalOpen = false;
 let allowAppExit = false;
 let backGuardBound = false;
+let historyStep = -1;
 
 const ROUTE_RENDERERS = {
   dashboard: renderDashboardModule,
@@ -373,9 +374,7 @@ function render(state) {
     return;
   }
 
-  if (!backGuardBound) {
-    setupDashboardBackExitGuard(state.route);
-  }
+  setupDashboardBackExitGuard(state.route);
   renderAppShell(state);
 }
 
@@ -462,70 +461,105 @@ function setupEnvironmentListeners() {
   });
 }
 
-function armDashboardExitGuard() {
+function syncRouteHistoryGuard(route) {
   try {
     if (!window.history?.replaceState || !window.history?.pushState) return;
-    if (window.history.state?.smartEduExitBase || window.history.state?.smartEduExitGuard) return;
-    window.history.replaceState({ smartEduExitBase: true, route: 'dashboard' }, '', '#dashboard');
-    window.history.pushState({ smartEduExitGuard: true, route: 'dashboard' }, '', '#dashboard');
+    const st = window.history.state;
+
+    if (route === 'dashboard') {
+      // Already sitting on the guard sentinel or base exit entry
+      if (st?.smartEduExitGuard || st?.smartEduExitBase) {
+        if (Number.isFinite(Number(st?.smartEduStep))) {
+          historyStep = Number(st.smartEduStep);
+        }
+        return;
+      }
+      // Arrived/returned to Dashboard via sidebar, bottom nav, link, or initial load:
+      // Replace this entry with a fresh exit base and push the guard sentinel on top
+      // so pressing Back ALWAYS opens the exit confirmation modal instead of going to previous screens.
+      const baseStep = historyStep + 1;
+      window.history.replaceState({ smartEduExitBase: true, route: 'dashboard', smartEduStep: baseStep }, '', '#dashboard');
+      historyStep = baseStep + 1;
+      window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: historyStep }, '', '#dashboard');
+      return;
+    }
+
+    // Track step index on non-dashboard entries so exiting from any return-to-dashboard
+    // can cleanly step past all in-app history entries.
+    if (Number.isFinite(Number(st?.smartEduStep))) {
+      historyStep = Number(st.smartEduStep);
+    } else {
+      historyStep += 1;
+      window.history.replaceState({ ...(st || {}), route, smartEduStep: historyStep }, '', `#${route}`);
+    }
   } catch {
     // Ignore history API restrictions in sandboxed environments
   }
 }
 
 function setupDashboardBackExitGuard(initialRoute) {
-  if (initialRoute === 'dashboard') {
-    armDashboardExitGuard();
-  }
-  if (backGuardBound) return;
-  backGuardBound = true;
+  if (!backGuardBound) {
+    backGuardBound = true;
 
-  window.addEventListener('popstate', async (event) => {
-    if (allowAppExit) return;
-    const state = getState();
-    if (!state.institution) return;
+    window.addEventListener('popstate', async (event) => {
+      if (allowAppExit) return;
+      const state = getState();
+      if (!state.institution) return;
 
-    const currentRoute = getRouteFromHash();
-    const isBaseReached = Boolean(event.state?.smartEduExitBase);
-    if (currentRoute !== 'dashboard' || !isBaseReached) return;
+      const currentRoute = getRouteFromHash();
+      const isBaseReached = Boolean(event.state?.smartEduExitBase);
+      if (currentRoute !== 'dashboard' || !isBaseReached) return;
 
-    // Close open mobile drawer before asking to exit
-    if (state.sidebarOpen) {
-      setState({ sidebarOpen: false });
-      try {
-        window.history.pushState({ smartEduExitGuard: true, route: 'dashboard' }, '', '#dashboard');
-      } catch { /* ignore */ }
-      return;
-    }
+      // Close open mobile drawer before asking to exit
+      if (state.sidebarOpen) {
+        setState({ sidebarOpen: false });
+        try {
+          const guardStep = Number(event.state?.smartEduStep || 0) + 1;
+          window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: guardStep }, '', '#dashboard');
+        } catch { /* ignore */ }
+        return;
+      }
 
-    // Close any unrelated active modal (e.g., edit form) before prompting exit
-    if (exitModalOpen) return;
+      if (exitModalOpen) return;
 
-    const lang = state.prefs.language;
-    exitModalOpen = true;
-    const confirmed = await confirmDialog({
-      title: lang === 'bn' ? 'অ্যাপ থেকে বের হবেন?' : 'Exit Smart Edu?',
-      message: lang === 'bn'
-        ? 'আপনি কি নিশ্চিত যে স্মার্ট এডু থেকে বের হতে চান?'
-        : 'Are you sure you want to exit Smart Edu?',
-      confirmLabel: lang === 'bn' ? 'বের হন' : 'Exit',
-      cancelLabel: lang === 'bn' ? 'থাকুন' : 'Stay',
-      danger: true,
+      const baseStep = Math.max(0, Number(event.state?.smartEduStep || 0));
+      const lang = state.prefs.language;
+      exitModalOpen = true;
+      const confirmed = await confirmDialog({
+        title: lang === 'bn' ? 'অ্যাপ থেকে বের হবেন?' : 'Exit Smart Edu?',
+        message: lang === 'bn'
+          ? 'আপনি কি নিশ্চিত যে স্মার্ট এডু থেকে বের হতে চান?'
+          : 'Are you sure you want to exit Smart Edu?',
+        confirmLabel: lang === 'bn' ? 'বের হন' : 'Exit',
+        cancelLabel: lang === 'bn' ? 'থাকুন' : 'Stay',
+        danger: true,
+      });
+      exitModalOpen = false;
+
+      if (confirmed) {
+        allowAppExit = true;
+        try {
+          window.close();
+        } catch { /* ignore */ }
+        // Jump straight back to the root entry and leave the app without re-visiting prior screens
+        const goBackSteps = baseStep;
+        if (goBackSteps > 0 && window.history.length > goBackSteps) {
+          window.history.go(-goBackSteps);
+          setTimeout(() => {
+            try { window.history.back(); } catch { /* ignore */ }
+          }, 40);
+        } else {
+          window.history.back();
+        }
+      } else {
+        try {
+          window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: baseStep + 1 }, '', '#dashboard');
+        } catch { /* ignore */ }
+      }
     });
-    exitModalOpen = false;
+  }
 
-    if (confirmed) {
-      allowAppExit = true;
-      try {
-        window.close();
-      } catch { /* ignore */ }
-      window.history.back();
-    } else {
-      try {
-        window.history.pushState({ smartEduExitGuard: true, route: 'dashboard' }, '', '#dashboard');
-      } catch { /* ignore */ }
-    }
-  });
+  syncRouteHistoryGuard(initialRoute);
 }
 
 async function bootstrap() {

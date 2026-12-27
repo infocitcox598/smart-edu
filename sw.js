@@ -4,7 +4,7 @@
  * and on subpath hosts such as GitHub Pages (/repo-name/).
  */
 
-const CACHE_VERSION = 'smart-edu-v1.0.12';
+const CACHE_VERSION = 'smart-edu-v1.0.13';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
