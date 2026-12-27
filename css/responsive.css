@@ -223,6 +223,39 @@
   .kv-value {
     text-align: left;
   }
+
+  .settings-action-card {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .merit-priority-main {
+    align-items: stretch;
+  }
+
+  .merit-type-select {
+    min-width: calc(100% - 56px);
+  }
+
+  .merit-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .merit-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .merit-subject-adder {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .merit-save-bar .btn {
+    width: 100%;
+    min-height: 48px;
+  }
 }
 
 @media (max-width: 390px) {

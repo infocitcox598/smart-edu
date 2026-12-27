@@ -134,3 +134,53 @@ export async function updateInstitutionProfile(existingId, payload) {
 
   return { institution: updated, currentYear };
 }
+
+/**
+ * Partially updates ONLY merit ranking fields on an existing institution record.
+ * Never overwrites unrelated institution profile fields.
+ */
+export async function updateInstitutionMeritSettings(existingId, partialSettings) {
+  const existing = await db.get('institutions', existingId);
+  if (!existing) {
+    throw new Error('প্রতিষ্ঠানের তথ্য খুঁজে পাওয়া যায়নি।');
+  }
+
+  const patch = {};
+  const allowedKeys = [
+    'meritRankEnabled',
+    'meritRankCustomEnabled',
+    'meritRankBasis',
+    'meritRankTiebreaks',
+    'meritRankTieMode',
+  ];
+
+  for (const key of allowedKeys) {
+    if (Object.prototype.hasOwnProperty.call(partialSettings, key)) {
+      patch[key] = partialSettings[key];
+    }
+  }
+
+  const now = new Date().toISOString();
+  const updated = {
+    ...existing,
+    ...patch,
+    updatedAt: now,
+  };
+
+  await db.put('institutions', updated);
+
+  await logActivity(
+    ACTIVITY_TYPES.MERIT_SETTINGS_UPDATED,
+    `Updated merit ranking settings for "${updated.nameEn || updated.nameBn || updated.id}".`,
+    {
+      institutionId: updated.id,
+      meritRankEnabled: updated.meritRankEnabled ?? true,
+      meritRankCustomEnabled: Boolean(updated.meritRankCustomEnabled),
+      meritRankBasis: updated.meritRankBasis || 'gpa',
+      meritRankTieMode: updated.meritRankTieMode || 'roll',
+      tiebreakCount: Array.isArray(updated.meritRankTiebreaks) ? updated.meritRankTiebreaks.length : 0,
+    },
+  );
+
+  return updated;
+}

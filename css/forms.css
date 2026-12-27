@@ -592,3 +592,349 @@ html[data-theme="dark"] .profile-step-btn.is-active .profile-step-badge {
   color: var(--text-muted);
 }
 
+/* =========================================================
+   Merit Ranking Settings Button Card & Configuration Screen
+   ========================================================= */
+.settings-action-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast);
+}
+
+.settings-action-card:hover {
+  border-color: var(--brand-royal);
+  background: var(--bg-surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-action-card:focus-visible {
+  outline: none;
+  border-color: var(--brand-royal);
+  box-shadow: 0 0 0 3px var(--brand-royal-soft);
+}
+
+.settings-action-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--brand-navy-soft);
+  border: 1px solid var(--border-color);
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.settings-action-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-action-title {
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.settings-action-desc {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.settings-action-arrow {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.settings-action-card:hover .settings-action-arrow {
+  color: var(--brand-royal);
+}
+
+.merit-config-page {
+  max-width: 820px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 32px;
+}
+
+.merit-back-link {
+  margin-bottom: 8px;
+  padding-left: 4px;
+  color: var(--text-secondary);
+}
+
+.merit-switch-card {
+  padding: 20px 22px;
+}
+
+.merit-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.merit-switch-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.merit-switch-title {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.merit-switch-desc {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.merit-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 52px;
+  height: 30px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.merit-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.merit-switch-track {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  transition: background var(--t-fast);
+}
+
+.merit-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform var(--t-fast);
+}
+
+.merit-switch input:checked + .merit-switch-track {
+  background: var(--brand-royal);
+}
+
+.merit-switch input:checked + .merit-switch-track::after {
+  transform: translateX(22px);
+}
+
+.merit-switch input:focus-visible + .merit-switch-track {
+  box-shadow: 0 0 0 3px var(--brand-royal-soft);
+}
+
+.merit-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.merit-step-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.merit-step-title {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.merit-bordered-select {
+  border-width: 1.5px;
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+
+.merit-priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.merit-empty-row {
+  padding: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.merit-priority-row {
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.merit-priority-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.merit-seq-badge {
+  min-width: 44px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-navy);
+  color: #FFFFFF;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .merit-seq-badge {
+  background: var(--brand-royal);
+}
+
+.merit-type-select {
+  flex: 1;
+  min-width: 160px;
+  border-width: 1.5px;
+}
+
+.merit-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.merit-icon-btn {
+  min-width: 38px;
+  min-height: 38px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.merit-icon-btn.is-danger:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.merit-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.merit-subject-panel {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.merit-subject-adder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.merit-subject-adder .form-input {
+  flex: 1;
+  min-width: 0;
+  border-width: 1.5px;
+}
+
+.merit-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.merit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 12px;
+  border-radius: var(--radius-full);
+  background: var(--brand-royal-soft);
+  border: 1px solid var(--brand-royal);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.merit-chip-remove {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.merit-chip-remove:hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.merit-save-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+

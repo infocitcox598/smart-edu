@@ -18,6 +18,7 @@ import { renderInstitutionModule } from './modules/institution/institution-ui.js
 import { renderDashboardModule } from './modules/dashboard/dashboard-ui.js';
 import { renderBackupModule } from './modules/backup/backup-ui.js';
 import { renderSettingsModule } from './modules/settings/settings-ui.js';
+import { renderMeritRankSettingsModule } from './modules/settings/merit-rank-ui.js';
 import { renderLicenseModule } from './license/license-ui.js';
 import { renderAcademicModule } from './modules/academic/index.js';
 import { renderStudentsModule } from './modules/students/index.js';
@@ -45,6 +46,7 @@ const ROUTE_RENDERERS = {
   documents: renderDocumentsModule,
   backup: renderBackupModule,
   settings: renderSettingsModule,
+  'merit-ranking': renderMeritRankSettingsModule,
   license: renderLicenseModule,
 };
 
@@ -149,7 +151,7 @@ function renderAppShell(state) {
           </div>
 
           <nav class="sidebar-nav">
-            ${renderSidebarNav(route, lang)}
+            ${renderSidebarNav(route === 'merit-ranking' ? 'settings' : route, lang)}
           </nav>
 
           <div class="sidebar-footer">
@@ -239,7 +241,7 @@ function renderAppShell(state) {
           <main class="page-content" id="page-content" tabindex="-1"></main>
         </div>
 
-        ${renderMobileBottomNav(route, lang)}
+        ${renderMobileBottomNav(route === 'merit-ranking' ? 'settings' : route, lang)}
       </div>
     `;
 

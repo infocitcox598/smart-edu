@@ -39,6 +39,15 @@ export async function renderSettingsModule(container) {
       </div>
     </div>
 
+    <button type="button" class="settings-action-card" data-nav="merit-ranking" id="open-merit-rank-settings">
+      <span class="settings-action-icon" aria-hidden="true">🏆</span>
+      <span class="settings-action-copy">
+        <span class="settings-action-title">মেধাক্রম সেটিংস</span>
+        <span class="settings-action-desc">মেধাক্রম নির্ধারণ ও অগ্রাধিকারের নিয়ম পরিবর্তন করুন।</span>
+      </span>
+      <span class="settings-action-arrow" aria-hidden="true">${icon('arrowRight', 'icon-sm')}</span>
+    </button>
+
     <div class="grid-2" style="margin-bottom: 20px;">
       <section class="card stack-md">
         <div>

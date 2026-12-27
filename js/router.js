@@ -19,7 +19,8 @@ export const ROUTES = [
   { id: 'license', group: 'system', labelKey: 'navLicense', icon: 'key', ready: true },
 ];
 
-const VALID_ROUTE_IDS = new Set(ROUTES.map((r) => r.id));
+const HIDDEN_ROUTES = ['merit-ranking'];
+const VALID_ROUTE_IDS = new Set([...ROUTES.map((r) => r.id), ...HIDDEN_ROUTES]);
 
 let routeChangeHandler = null;
 
