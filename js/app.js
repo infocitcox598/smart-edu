@@ -8,10 +8,10 @@ import { APP_VERSION, DB_NAME, DB_VERSION } from './core/db-schema.js';
 import { applyThemeAndLang } from './core/storage.js';
 import { escapeHtml, isSafeImageDataUrl } from './core/security.js';
 import { t, getInstitutionDisplayName } from './core/i18n.js';
-import { icon, showToast, openModal } from './core/utilities.js';
+import { icon, showToast, openModal, confirmDialog } from './core/utilities.js';
 import { logActivity, ACTIVITY_TYPES } from './core/activity.js';
 import { getState, setState, subscribe, updatePreference } from './state.js';
-import { ROUTES, startRouter, navigate } from './router.js';
+import { ROUTES, startRouter, navigate, getRouteFromHash } from './router.js';
 import { getPrimaryInstitution, getCurrentAcademicYear } from './modules/institution/institution-service.js';
 import { renderWelcomeScreen, renderSetupWizard } from './modules/institution/welcome-ui.js';
 import { renderInstitutionModule } from './modules/institution/institution-ui.js';
@@ -32,6 +32,9 @@ import { renderDocumentsModule } from './modules/documents/index.js';
 const appRoot = document.getElementById('app');
 let settingsMenuOpen = false;
 let lastRenderedShellKey = '';
+let exitModalOpen = false;
+let allowAppExit = false;
+let backGuardBound = false;
 
 const ROUTE_RENDERERS = {
   dashboard: renderDashboardModule,
@@ -370,6 +373,9 @@ function render(state) {
     return;
   }
 
+  if (!backGuardBound) {
+    setupDashboardBackExitGuard(state.route);
+  }
   renderAppShell(state);
 }
 
@@ -456,6 +462,72 @@ function setupEnvironmentListeners() {
   });
 }
 
+function armDashboardExitGuard() {
+  try {
+    if (!window.history?.replaceState || !window.history?.pushState) return;
+    if (window.history.state?.smartEduExitBase || window.history.state?.smartEduExitGuard) return;
+    window.history.replaceState({ smartEduExitBase: true, route: 'dashboard' }, '', '#dashboard');
+    window.history.pushState({ smartEduExitGuard: true, route: 'dashboard' }, '', '#dashboard');
+  } catch {
+    // Ignore history API restrictions in sandboxed environments
+  }
+}
+
+function setupDashboardBackExitGuard(initialRoute) {
+  if (initialRoute === 'dashboard') {
+    armDashboardExitGuard();
+  }
+  if (backGuardBound) return;
+  backGuardBound = true;
+
+  window.addEventListener('popstate', async (event) => {
+    if (allowAppExit) return;
+    const state = getState();
+    if (!state.institution) return;
+
+    const currentRoute = getRouteFromHash();
+    const isBaseReached = Boolean(event.state?.smartEduExitBase);
+    if (currentRoute !== 'dashboard' || !isBaseReached) return;
+
+    // Close open mobile drawer before asking to exit
+    if (state.sidebarOpen) {
+      setState({ sidebarOpen: false });
+      try {
+        window.history.pushState({ smartEduExitGuard: true, route: 'dashboard' }, '', '#dashboard');
+      } catch { /* ignore */ }
+      return;
+    }
+
+    // Close any unrelated active modal (e.g., edit form) before prompting exit
+    if (exitModalOpen) return;
+
+    const lang = state.prefs.language;
+    exitModalOpen = true;
+    const confirmed = await confirmDialog({
+      title: lang === 'bn' ? 'অ্যাপ থেকে বের হবেন?' : 'Exit Smart Edu?',
+      message: lang === 'bn'
+        ? 'আপনি কি নিশ্চিত যে স্মার্ট এডু থেকে বের হতে চান?'
+        : 'Are you sure you want to exit Smart Edu?',
+      confirmLabel: lang === 'bn' ? 'বের হন' : 'Exit',
+      cancelLabel: lang === 'bn' ? 'থাকুন' : 'Stay',
+      danger: true,
+    });
+    exitModalOpen = false;
+
+    if (confirmed) {
+      allowAppExit = true;
+      try {
+        window.close();
+      } catch { /* ignore */ }
+      window.history.back();
+    } else {
+      try {
+        window.history.pushState({ smartEduExitGuard: true, route: 'dashboard' }, '', '#dashboard');
+      } catch { /* ignore */ }
+    }
+  });
+}
+
 async function bootstrap() {
   const initialState = getState();
   applyThemeAndLang(initialState.prefs.theme, initialState.prefs.language);
@@ -489,6 +561,10 @@ async function bootstrap() {
       currentYear,
       route: initialRoute,
     });
+
+    if (institution) {
+      setupDashboardBackExitGuard(initialRoute);
+    }
 
     registerServiceWorker();
   } catch (err) {

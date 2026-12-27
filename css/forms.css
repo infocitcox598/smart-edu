@@ -2116,3 +2116,88 @@ html[data-theme="dark"] .acad-tab.is-active {
   color: var(--text-secondary);
   line-height: 1.45;
 }
+
+/* ==========================================
+   STUDENTS DIRECTORY
+   ========================================== */
+
+.stu-table {
+  min-width: 780px;
+}
+
+.stu-table th,
+.stu-table td {
+  vertical-align: middle;
+  padding: 10px 12px;
+}
+
+.stu-table .col-center {
+  text-align: center;
+}
+
+.stu-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--brand-royal-soft);
+  border-bottom: 1px solid var(--brand-royal);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--brand-royal);
+}
+
+.stu-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface-alt);
+}
+
+.stu-form-section-title {
+  font-family: var(--font-heading);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--brand-royal);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.stu-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+}
+
+.stu-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--brand-navy);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.stu-profile-name {
+  font-family: var(--font-heading);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
