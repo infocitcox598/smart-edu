@@ -1,36 +1,39 @@
 /**
  * Smart Edu — Offline-First Service Worker
- * Safe cache versioning strategy:
- * - Precaches core shell, manifest, offline fallback, and icons.
- * - Dynamically caches same-origin static assets & fonts after successful load.
- * - Never touches or deletes IndexedDB data during updates.
- * - Never caches non-GET or license verification requests.
+ * Uses dynamic base URL resolution so caching works both at root (/)
+ * and on subpath hosts such as GitHub Pages (/repo-name/).
  */
 
-const CACHE_VERSION = 'smart-edu-v1.0.1';
+const CACHE_VERSION = 'smart-edu-v1.0.2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
-const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/offline.html',
-  '/manifest.json',
-  '/assets/icons/icon.svg',
-  '/assets/icons/favicon-32.png',
-  '/assets/icons/icon-96.png',
-  '/assets/icons/icon-192.png',
-  '/assets/icons/icon-512.png',
-  '/assets/icons/apple-touch-icon.png',
-  '/assets/images/welcome-campus.jpg',
+const BASE_URL = new URL('./', self.location.href);
+const resolveUrl = (path) => new URL(path, BASE_URL).href;
+
+const PRECACHE_PATHS = [
+  './',
+  './index.html',
+  './offline.html',
+  './manifest.json',
+  './assets/icons/icon.svg',
+  './assets/icons/favicon-32.png',
+  './assets/icons/icon-96.png',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/apple-touch-icon.png',
+  './assets/images/welcome-campus.jpg',
 ];
+
+const INDEX_URL = resolveUrl('./index.html');
+const ROOT_URL = resolveUrl('./');
+const OFFLINE_URL = resolveUrl('./offline.html');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then(async (cache) => {
-      // Cache individually so one missing optional file never aborts install
       await Promise.allSettled(
-        PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' }))),
+        PRECACHE_PATHS.map((relPath) => cache.add(new Request(resolveUrl(relPath), { cache: 'reload' }))),
       );
       const clients = await self.clients.matchAll({ includeUncontrolled: true });
       clients.forEach((client) => client.postMessage({ type: 'SMARTEDU_CACHE_READY' }));
@@ -63,8 +66,7 @@ self.addEventListener('message', (event) => {
 function shouldBypass(request, url) {
   if (request.method !== 'GET') return true;
   if (!url.protocol.startsWith('http')) return true;
-  // Never cache future license verification or backend API calls
-  if (url.pathname.startsWith('/api/') || url.pathname.includes('/license/verify')) {
+  if (url.pathname.includes('/api/') || url.pathname.includes('/license/verify')) {
     return true;
   }
   return false;
@@ -84,13 +86,13 @@ self.addEventListener('fetch', (event) => {
           const networkResponse = await fetch(request);
           if (networkResponse && networkResponse.ok) {
             const cache = await caches.open(RUNTIME_CACHE);
-            cache.put('/index.html', networkResponse.clone());
+            cache.put(INDEX_URL, networkResponse.clone());
           }
           return networkResponse;
         } catch {
-          const cachedIndex = (await caches.match('/index.html')) || (await caches.match('/'));
+          const cachedIndex = (await caches.match(INDEX_URL)) || (await caches.match(ROOT_URL));
           if (cachedIndex) return cachedIndex;
-          return (await caches.match('/offline.html')) || new Response('Offline', { status: 503 });
+          return (await caches.match(OFFLINE_URL)) || new Response('Offline', { status: 503 });
         }
       })(),
     );
@@ -142,7 +144,7 @@ self.addEventListener('fetch', (event) => {
         if (networkResponse) return networkResponse;
 
         if (request.destination === 'document') {
-          return (await caches.match('/offline.html')) || new Response('Offline', { status: 503 });
+          return (await caches.match(OFFLINE_URL)) || new Response('Offline', { status: 503 });
         }
         return new Response('', { status: 504 });
       })(),

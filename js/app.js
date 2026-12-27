@@ -109,7 +109,7 @@ function renderAppShell(state) {
   const instName = getInstitutionDisplayName(institution, lang, prefs.instDisplay);
   const logoSrc = isSafeImageDataUrl(institution?.logoDataUrl)
     ? institution.logoDataUrl
-    : '/assets/icons/icon-96.png';
+    : './assets/icons/icon-96.png';
 
   const shellKey = [
     Boolean(institution),
@@ -137,7 +137,7 @@ function renderAppShell(state) {
         <aside class="sidebar ${sidebarOpen ? 'is-open' : ''}" id="app-sidebar" aria-label="Main sidebar navigation">
           <div class="sidebar-brand">
             <div class="sidebar-brand-mark">
-              <img src="/assets/icons/icon-96.png" alt="Smart Edu" width="34" height="34" />
+              <img src="./assets/icons/icon-96.png" alt="Smart Edu" width="34" height="34" />
             </div>
             <div class="sidebar-brand-text">
               <div class="sidebar-brand-name">${escapeHtml(t('appName', lang))}</div>
@@ -379,7 +379,7 @@ async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
 
   try {
-    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const registration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
     setState({ swRegistration: registration });
 
     if (registration.active && navigator.serviceWorker.controller) {

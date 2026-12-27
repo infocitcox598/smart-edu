@@ -68,7 +68,7 @@ export function renderWelcomeScreen(container) {
     <div class="welcome-page">
       <header class="welcome-topbar">
         <div class="welcome-brand">
-          <img src="/assets/icons/icon-96.png" alt="Smart Edu" width="38" height="38" class="welcome-brand-logo" />
+          <img src="./assets/icons/icon-96.png" alt="Smart Edu" width="38" height="38" class="welcome-brand-logo" />
           <span class="welcome-brand-name">${escapeHtml(t('appName', lang))}</span>
         </div>
         ${renderControls(lang, theme)}
@@ -105,7 +105,7 @@ export function renderWelcomeScreen(container) {
         </section>
 
         <aside class="welcome-media" aria-label="${escapeHtml(t('welcomeMediaTitle', lang))}">
-          <img src="/assets/images/welcome-campus.jpg" alt="Educational institution campus courtyard" loading="eager" />
+          <img src="./assets/images/welcome-campus.jpg" alt="Educational institution campus courtyard" loading="eager" />
           <div class="welcome-media-scrim">
             <div class="welcome-media-title">${escapeHtml(t('welcomeMediaTitle', lang))}</div>
             <div class="welcome-media-desc">${escapeHtml(t('welcomeMediaDesc', lang))}</div>
@@ -322,7 +322,7 @@ export function renderSetupWizard(container) {
     <div class="wizard-page">
       <header class="welcome-topbar">
         <div class="welcome-brand">
-          <img src="/assets/icons/icon-96.png" alt="Smart Edu" width="38" height="38" class="welcome-brand-logo" />
+          <img src="./assets/icons/icon-96.png" alt="Smart Edu" width="38" height="38" class="welcome-brand-logo" />
           <span class="welcome-brand-name">${escapeHtml(t('appName', lang))}</span>
         </div>
         ${renderControls(lang, theme)}

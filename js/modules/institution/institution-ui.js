@@ -123,7 +123,7 @@ function renderFieldError(errors, field) {
 function renderLetterheadPreview(draft, lang) {
   const logoSrc = isSafeImageDataUrl(draft.logoDataUrl)
     ? draft.logoDataUrl
-    : '/assets/icons/icon-96.png';
+    : './assets/icons/icon-96.png';
   const metaParts = [
     draft.address?.trim() || '',
     draft.eiin?.trim() ? `EIIN: ${draft.eiin.trim()}` : '',
@@ -382,7 +382,7 @@ export function renderInstitutionModule(container) {
         <div class="profile-logo-box">
           ${isSafeImageDataUrl(editState.logoDataUrl)
             ? `<img src="${editState.logoDataUrl}" alt="${escapeHtml(displayName)}" />`
-            : `<img src="/assets/icons/icon-96.png" alt="Smart Edu" />`}
+            : `<img src="./assets/icons/icon-96.png" alt="Smart Edu" />`}
         </div>
         <div class="profile-hero-info">
           <h2 class="profile-hero-name">${escapeHtml(displayName)}</h2>

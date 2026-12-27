@@ -184,7 +184,7 @@ export async function renderDashboardModule(container) {
             </div>
           </div>
           <div class="inst-overview-head">
-            <img class="inst-overview-logo" src="${isSafeImageDataUrl(inst?.logoDataUrl) ? inst.logoDataUrl : '/assets/icons/icon-96.png'}" alt="${escapeHtml(instName)}" />
+            <img class="inst-overview-logo" src="${isSafeImageDataUrl(inst?.logoDataUrl) ? inst.logoDataUrl : './assets/icons/icon-96.png'}" alt="${escapeHtml(instName)}" />
             <div style="min-width: 0;">
               <div class="inst-overview-name truncate">${escapeHtml(instName)}</div>
               <div class="inst-overview-sub">

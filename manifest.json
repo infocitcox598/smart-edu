@@ -1,12 +1,12 @@
 {
-  "id": "/",
+  "id": "./",
   "name": "Smart Edu — Smart Result Management System",
   "short_name": "Smart Edu",
   "description": "Offline-first educational result management system for schools, madrasas, and general educational institutions. All academic records stay privately on your device.",
   "lang": "en",
   "dir": "ltr",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "theme_color": "#142B4F",
@@ -14,25 +14,25 @@
   "categories": ["education", "productivity", "utilities"],
   "icons": [
     {
-      "src": "/assets/icons/icon-96.png",
+      "src": "./assets/icons/icon-96.png",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/icons/icon-192.png",
+      "src": "./assets/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/icons/icon-512.png",
+      "src": "./assets/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/icons/icon-maskable-512.png",
+      "src": "./assets/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -43,22 +43,22 @@
       "name": "Dashboard",
       "short_name": "Dashboard",
       "description": "Open institution overview and summary",
-      "url": "/#dashboard",
-      "icons": [{ "src": "/assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+      "url": "./#dashboard",
+      "icons": [{ "src": "./assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
     },
     {
       "name": "Backup & Restore",
       "short_name": "Backup",
       "description": "Export or restore local academic database",
-      "url": "/#backup",
-      "icons": [{ "src": "/assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+      "url": "./#backup",
+      "icons": [{ "src": "./assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
     },
     {
       "name": "Settings",
       "short_name": "Settings",
       "description": "Manage language, theme, and profile",
-      "url": "/#settings",
-      "icons": [{ "src": "/assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+      "url": "./#settings",
+      "icons": [{ "src": "./assets/icons/icon-96.png", "sizes": "96x96", "type": "image/png" }]
     }
   ]
 }

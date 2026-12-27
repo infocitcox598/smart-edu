@@ -22,12 +22,21 @@ function copySmartEduAssets() {
         return;
       }
 
-      const singleFiles = ['manifest.json', 'sw.js', 'offline.html'];
+      const singleFiles = ['manifest.json', 'sw.js', 'offline.html', '.nojekyll'];
       for (const file of singleFiles) {
         const srcFile = path.resolve(import.meta.dirname, file);
         const destFile = path.resolve(distDir, file);
         if (fs.existsSync(srcFile)) {
           fs.copyFileSync(srcFile, destFile);
+        }
+      }
+
+      const distIndex = path.resolve(distDir, 'index.html');
+      if (fs.existsSync(distIndex)) {
+        const html = fs.readFileSync(distIndex, 'utf-8');
+        const fixedHtml = html.replace(/href=["']\.\/assets\/manifest-[^"']+\.json["']/g, 'href="./manifest.json"');
+        if (fixedHtml !== html) {
+          fs.writeFileSync(distIndex, fixedHtml, 'utf-8');
         }
       }
 
@@ -45,6 +54,7 @@ function copySmartEduAssets() {
 
 export default defineConfig(() => {
   return {
+    base: './',
     plugins: [react(), tailwindcss(), copySmartEduAssets()],
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
