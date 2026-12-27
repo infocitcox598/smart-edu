@@ -20,9 +20,9 @@ html {
 
 body {
   margin: 0;
-  font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  line-height: 1.55;
+  font-family: var(--font-body);
+  font-size: 0.96875rem;
+  line-height: 1.6;
   color: var(--text-primary);
   background-color: var(--bg-canvas);
   overflow-x: hidden;
@@ -36,6 +36,26 @@ html[data-theme="dark"] body {
 
 html[lang="bn"] body {
   line-height: 1.68;
+}
+
+/* Headings & Titles keep the crisp display font stack */
+h1, h2, h3, h4, h5, h6,
+.page-title,
+.card-title,
+.welcome-title,
+.wizard-title,
+.coming-soon-title,
+.modal-title,
+.sidebar-brand-name,
+.welcome-brand-name,
+.topbar-inst-name,
+.profile-hero-name,
+.inst-overview-name,
+.dash-hero-title,
+.boot-title,
+.letterhead-name-bn,
+.letterhead-name-en {
+  font-family: var(--font-heading);
 }
 
 h1, h2, h3, h4, h5, h6 {

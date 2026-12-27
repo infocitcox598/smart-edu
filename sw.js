@@ -4,7 +4,7 @@
  * and on subpath hosts such as GitHub Pages (/repo-name/).
  */
 
-const CACHE_VERSION = 'smart-edu-v1.0.2';
+const CACHE_VERSION = 'smart-edu-v1.0.3';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -99,8 +99,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Google Fonts (Hind Siliguri, Plus Jakarta Sans, JetBrains Mono): Cache first
-  if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
+  // 2. Webfonts (SolaimanLipi, Hind Siliguri, Plus Jakarta Sans, JetBrains Mono): Cache first
+  if (
+    url.origin === 'https://fonts.googleapis.com' ||
+    url.origin === 'https://fonts.gstatic.com' ||
+    url.origin === 'https://fonts.maateen.me'
+  ) {
     event.respondWith(
       (async () => {
         const cached = await caches.match(request);

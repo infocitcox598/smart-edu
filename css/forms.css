@@ -498,7 +498,7 @@ html[data-theme="dark"] .profile-step-btn.is-active .profile-step-badge {
 }
 
 .letterhead-name-bn {
-  font-family: var(--font-bengali);
+  font-family: var(--font-heading);
   font-size: 1.15rem;
   font-weight: 700;
   color: #142B4F;

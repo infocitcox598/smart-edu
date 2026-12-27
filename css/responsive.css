@@ -5,6 +5,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .roadmap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .dashboard-grid {
     grid-template-columns: 1fr;
   }
@@ -121,8 +125,31 @@
   .form-grid,
   .choice-grid,
   .quick-actions-grid,
-  .store-grid {
+  .store-grid,
+  .roadmap-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dash-hero {
+    padding: 20px 18px 18px;
+  }
+
+  .dash-hero-logo-wrap {
+    width: 56px;
+    height: 56px;
+  }
+
+  .dash-hero-actions {
+    width: 100%;
+  }
+
+  .dash-hero-actions .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .dash-readiness-meter {
+    width: 100%;
   }
 
   .kpi-grid {

@@ -59,11 +59,13 @@
   --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
   --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14);
 
-  /* Font Stacks */
-  --font-latin: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-bengali: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif;
+  /* Font Stacks: Headings keep crisp display pair; all other text uses SolaimanLipi */
+  --font-heading: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+  --font-heading-bn: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-body: 'SolaimanLipi', 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-bengali: 'SolaimanLipi', 'Hind Siliguri', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-sans: var(--font-latin), var(--font-bengali);
+  --font-sans: var(--font-body);
 
   /* Layout & Spacing */
   --sidebar-width: 256px;
@@ -86,7 +88,8 @@
 }
 
 html[lang="bn"] {
-  --font-sans: var(--font-bengali), var(--font-latin);
+  --font-heading: var(--font-heading-bn);
+  --font-sans: var(--font-body);
 }
 
 /* Dark Theme */
