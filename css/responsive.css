@@ -16,6 +16,18 @@
   .store-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .exam-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .exam-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .exam-card-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 960px) {
@@ -275,11 +287,34 @@
     min-width: 36px;
     min-height: 36px;
   }
+
+  .exam-filter-bar,
+  .exam-meta-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .exam-card {
+    padding: 16px;
+  }
+
+  .exam-card-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exam-card-footer > .btn {
+    width: 100%;
+  }
+
+  .exam-card-icon-actions {
+    justify-content: flex-end;
+  }
 }
 
 @media (max-width: 390px) {
   .kpi-grid,
-  .acad-summary-grid {
+  .acad-summary-grid,
+  .exam-kpi-grid {
     grid-template-columns: 1fr;
   }
 }

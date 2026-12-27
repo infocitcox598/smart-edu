@@ -9,7 +9,7 @@ export const ROUTES = [
   { id: 'academic', group: 'academic', labelKey: 'navAcademic', icon: 'layers', ready: true },
   { id: 'students', group: 'academic', labelKey: 'navStudents', icon: 'users', ready: false },
   { id: 'subjects', group: 'academic', labelKey: 'navSubjects', icon: 'bookOpen', ready: false },
-  { id: 'exams', group: 'academic', labelKey: 'navExams', icon: 'clipboardList', ready: false },
+  { id: 'exams', group: 'academic', labelKey: 'navExams', icon: 'clipboardList', ready: true },
   { id: 'marks', group: 'academic', labelKey: 'navMarks', icon: 'edit', ready: false },
   { id: 'results', group: 'academic', labelKey: 'navResults', icon: 'award', ready: false },
   { id: 'reports', group: 'academic', labelKey: 'navReports', icon: 'barChart', ready: false },

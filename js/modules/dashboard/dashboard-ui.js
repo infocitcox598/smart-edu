@@ -28,6 +28,8 @@ function getActivityIcon(type) {
       return 'settings';
     case ACTIVITY_TYPES.ACADEMIC_UPDATED:
       return 'layers';
+    case ACTIVITY_TYPES.EXAMS_UPDATED:
+      return 'clipboardList';
     case ACTIVITY_TYPES.DATABASE_MIGRATION:
       return 'database';
     default:
@@ -101,7 +103,9 @@ export async function renderDashboardModule(container) {
       value: formatNumber(counts.exams || 0, numFmt),
       iconName: 'clipboardList',
       tone: 'kpi-tone-gold',
-      note: counts.exams ? '' : t('kpiEmptyNote', lang),
+      note: counts.exams
+        ? `${formatNumber(counts.examSubjects || 0, numFmt)} ${lang === 'bn' ? 'টি বিষয় ম্যাপিং' : 'subject maps'}`
+        : (lang === 'bn' ? 'পরীক্ষা তৈরি করুন' : 'Create exam'),
       route: 'exams',
     },
     {
@@ -128,7 +132,6 @@ export async function renderDashboardModule(container) {
   const upcomingModules = [
     { id: 'students', labelKey: 'navStudents', iconName: 'users' },
     { id: 'subjects', labelKey: 'navSubjects', iconName: 'bookOpen' },
-    { id: 'exams', labelKey: 'navExams', iconName: 'clipboardList' },
     { id: 'marks', labelKey: 'navMarks', iconName: 'edit' },
     { id: 'results', labelKey: 'navResults', iconName: 'award' },
     { id: 'reports', labelKey: 'navReports', iconName: 'barChart' },
