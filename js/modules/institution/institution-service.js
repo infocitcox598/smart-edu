@@ -7,6 +7,12 @@
 import { db } from '../../core/database.js';
 import { generateId } from '../../core/utilities.js';
 import { logActivity, ACTIVITY_TYPES } from '../../core/activity.js';
+import {
+  VALID_BASES,
+  VALID_TIE_MODES,
+  normalizeTiebreaks,
+  validateMeritRankSettings,
+} from '../results/merit-rank-engine.js';
 
 export async function getPrimaryInstitution() {
   const all = await db.getAll('institutions');
@@ -146,18 +152,43 @@ export async function updateInstitutionMeritSettings(existingId, partialSettings
   }
 
   const patch = {};
-  const allowedKeys = [
-    'meritRankEnabled',
-    'meritRankCustomEnabled',
-    'meritRankBasis',
-    'meritRankTiebreaks',
-    'meritRankTieMode',
-  ];
 
-  for (const key of allowedKeys) {
-    if (Object.prototype.hasOwnProperty.call(partialSettings, key)) {
-      patch[key] = partialSettings[key];
+  if (Object.prototype.hasOwnProperty.call(partialSettings, 'meritRankEnabled')) {
+    if (typeof partialSettings.meritRankEnabled !== 'boolean') {
+      throw new Error('মেধাক্রম চালু/বন্ধের মান সঠিক নয়।');
     }
+    patch.meritRankEnabled = partialSettings.meritRankEnabled;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(partialSettings, 'meritRankCustomEnabled')) {
+    if (typeof partialSettings.meritRankCustomEnabled !== 'boolean') {
+      throw new Error('কাস্টম মেধাক্রম চালুর মান সঠিক নয়।');
+    }
+    patch.meritRankCustomEnabled = partialSettings.meritRankCustomEnabled;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(partialSettings, 'meritRankBasis')) {
+    if (!VALID_BASES.includes(partialSettings.meritRankBasis)) {
+      throw new Error('মেধাক্রমের মূল ভিত্তি সঠিক নয়।');
+    }
+    patch.meritRankBasis = partialSettings.meritRankBasis;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(partialSettings, 'meritRankTieMode')) {
+    if (!VALID_TIE_MODES.includes(partialSettings.meritRankTieMode)) {
+      throw new Error('সমান হলে নির্ধারণের নিয়ম সঠিক নয়।');
+    }
+    patch.meritRankTieMode = partialSettings.meritRankTieMode;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(partialSettings, 'meritRankTiebreaks')) {
+    const check = validateMeritRankSettings({
+      meritRankTiebreaks: partialSettings.meritRankTiebreaks,
+    });
+    if (!check.valid) {
+      throw new Error(check.errors[0]);
+    }
+    patch.meritRankTiebreaks = normalizeTiebreaks(partialSettings.meritRankTiebreaks);
   }
 
   const now = new Date().toISOString();

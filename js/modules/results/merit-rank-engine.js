@@ -363,7 +363,7 @@ export function computeRowMetrics(row) {
     }
 
     if (hasExcludedHifz || totalMarks === null) {
-      totalMarks = validMarkCount > 0 ? roundToTwo(obtainedSum) : totalMarks;
+      totalMarks = validMarkCount > 0 ? roundToTwo(obtainedSum) : null;
     }
 
     if (hasExcludedHifz || average === null) {
@@ -371,11 +371,13 @@ export function computeRowMetrics(row) {
         average = (obtainedSum / fullSum) * 100;
       } else if (validMarkCount > 0) {
         average = obtainedSum / validMarkCount;
+      } else {
+        average = null;
       }
     }
 
-    if ((hasExcludedHifz || gpa === null) && gpCount > 0) {
-      gpa = roundToTwo(gpSum / gpCount);
+    if (hasExcludedHifz || gpa === null) {
+      gpa = gpCount > 0 ? roundToTwo(gpSum / gpCount) : (hasExcludedHifz ? null : gpa);
     }
   }
 

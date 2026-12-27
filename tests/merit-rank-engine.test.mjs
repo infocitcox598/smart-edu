@@ -322,3 +322,26 @@ test('Extra: Disabled institution hides merit rank display & validator catches e
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.length > 0);
 });
+
+test('Regression: Hifz "NO" score never leaks into totals when remaining counted subjects are absent', () => {
+  const rows = [
+    {
+      studentId: 'onlyHifz',
+      roll: 1,
+      totalMarks: 95,
+      average: 95,
+      gpa: 5.0,
+      grade: 'A+',
+      subjects: [
+        { name: 'বাংলা', obtained: null, fullMarks: 100, status: 'absent' },
+        { name: 'হিফজ', obtained: 95, fullMarks: 100, gp: 5.0, hifz: 'NO' },
+      ],
+    },
+  ];
+  const out = rankMapById(computeMeritRanks(rows, 'totalMarks', [], 'roll'));
+  assert.equal(out.get('onlyHifz').metrics.totalMarks, null);
+  assert.equal(out.get('onlyHifz').metrics.average, null);
+  assert.equal(out.get('onlyHifz').metrics.gpa, null);
+  assert.equal(out.get('onlyHifz').eligible, false);
+  assert.equal(out.get('onlyHifz').meritRank, null);
+});

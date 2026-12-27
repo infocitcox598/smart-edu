@@ -460,14 +460,17 @@ function bindEvents(container, institution) {
       return;
     }
 
-    // Validate full custom rules only when custom mode is enabled;
-    // when OFF, keep previously saved values intact without deleting them.
-    const payload = {
-      meritRankCustomEnabled: Boolean(draftState.meritRankCustomEnabled),
-      meritRankBasis: draftState.meritRankBasis,
-      meritRankTiebreaks: cloneTiebreaks(draftState.meritRankTiebreaks),
-      meritRankTieMode: draftState.meritRankTieMode,
-    };
+    const payload = draftState.meritRankCustomEnabled
+      ? {
+          meritRankCustomEnabled: true,
+          meritRankBasis: draftState.meritRankBasis,
+          meritRankTiebreaks: cloneTiebreaks(draftState.meritRankTiebreaks),
+          meritRankTieMode: draftState.meritRankTieMode,
+        }
+      : {
+          // True partial update: keep previously saved custom rules untouched
+          meritRankCustomEnabled: false,
+        };
 
     if (payload.meritRankCustomEnabled) {
       const check = validateMeritRankSettings(payload);
@@ -484,13 +487,23 @@ function bindEvents(container, institution) {
 
     try {
       const updated = await updateInstitutionMeritSettings(currentInstitution.id, payload);
+      const normalizedUpdated = normalizeMeritRankSettings(updated);
       loadedInstitutionKey = `${updated.id}|${updated.updatedAt || ''}`;
-      setState({ institution: updated });
+      draftState = {
+        meritRankEnabled: normalizedUpdated.meritRankEnabled,
+        meritRankCustomEnabled: normalizedUpdated.meritRankCustomEnabled,
+        meritRankBasis: normalizedUpdated.meritRankBasis,
+        meritRankTiebreaks: cloneTiebreaks(normalizedUpdated.meritRankTiebreaks),
+        meritRankTieMode: normalizedUpdated.meritRankTieMode,
+      };
+      // Update flags BEFORE setState so app.js re-renders the live container with the success alert
       isSaving = false;
       feedbackState = { type: 'success', message: 'মেধাক্রমের নিয়ম সফলভাবে সংরক্ষণ হয়েছে।' };
+      setState({ institution: updated });
       showToast('মেধাক্রমের নিয়ম সফলভাবে সংরক্ষণ হয়েছে।', 'success');
-      renderScreen(container, updated);
-      container.querySelector('#merit-feedback-alert')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      requestAnimationFrame(() => {
+        document.getElementById('merit-feedback-alert')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
     } catch (err) {
       console.error('Merit ranking settings save failed:', err);
       isSaving = false;

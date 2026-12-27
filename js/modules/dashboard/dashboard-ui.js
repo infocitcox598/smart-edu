@@ -24,7 +24,10 @@ function getActivityIcon(type) {
     case ACTIVITY_TYPES.BACKUP_RESTORED:
       return 'upload';
     case ACTIVITY_TYPES.SETTINGS_CHANGED:
+    case ACTIVITY_TYPES.MERIT_SETTINGS_UPDATED:
       return 'settings';
+    case ACTIVITY_TYPES.ACADEMIC_UPDATED:
+      return 'layers';
     case ACTIVITY_TYPES.DATABASE_MIGRATION:
       return 'database';
     default:
@@ -80,7 +83,9 @@ export async function renderDashboardModule(container) {
       value: formatNumber(counts.classes || 0, numFmt),
       iconName: 'layers',
       tone: 'kpi-tone-navy',
-      note: counts.classes ? '' : t('kpiEmptyNote', lang),
+      note: counts.classes
+        ? `${formatNumber(counts.sections || 0, numFmt)} ${lang === 'bn' ? 'টি শাখা' : 'sections'}`
+        : (lang === 'bn' ? 'সেটআপ শুরু করুন' : 'Start setup'),
       route: 'academic',
     },
     {
@@ -116,12 +121,11 @@ export async function renderDashboardModule(container) {
       tone: 'kpi-tone-slate',
       note: t('kpiYearNote', lang),
       isText: true,
-      route: 'institution',
+      route: 'academic',
     },
   ];
 
   const upcomingModules = [
-    { id: 'academic', labelKey: 'navAcademic', iconName: 'layers' },
     { id: 'students', labelKey: 'navStudents', iconName: 'users' },
     { id: 'subjects', labelKey: 'navSubjects', iconName: 'bookOpen' },
     { id: 'exams', labelKey: 'navExams', iconName: 'clipboardList' },
@@ -222,6 +226,14 @@ export async function renderDashboardModule(container) {
             </div>
           </div>
           <div class="quick-actions-grid">
+            <button type="button" class="quick-action-tile" data-nav="academic">
+              <span class="quick-action-icon">${icon('layers', 'icon-sm')}</span>
+              <span class="quick-action-copy">
+                <div class="quick-action-title">${escapeHtml(t('navAcademic', lang))}</div>
+                <div class="quick-action-desc">${escapeHtml(lang === 'bn' ? 'শিক্ষাবর্ষ, শ্রেণি, শাখা ও বিভাগ' : 'Years, classes, sections & groups')}</div>
+              </span>
+              <span class="quick-action-arrow">${icon('arrowRight', 'icon-sm')}</span>
+            </button>
             <button type="button" class="quick-action-tile" data-nav="institution">
               <span class="quick-action-icon">${icon('building', 'icon-sm')}</span>
               <span class="quick-action-copy">
@@ -235,14 +247,6 @@ export async function renderDashboardModule(container) {
               <span class="quick-action-copy">
                 <div class="quick-action-title">${escapeHtml(t('qaBackup', lang))}</div>
                 <div class="quick-action-desc">${escapeHtml(t('qaBackupDesc', lang))}</div>
-              </span>
-              <span class="quick-action-arrow">${icon('arrowRight', 'icon-sm')}</span>
-            </button>
-            <button type="button" class="quick-action-tile" data-nav="backup">
-              <span class="quick-action-icon">${icon('upload', 'icon-sm')}</span>
-              <span class="quick-action-copy">
-                <div class="quick-action-title">${escapeHtml(t('qaRestore', lang))}</div>
-                <div class="quick-action-desc">${escapeHtml(t('qaRestoreDesc', lang))}</div>
               </span>
               <span class="quick-action-arrow">${icon('arrowRight', 'icon-sm')}</span>
             </button>

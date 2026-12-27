@@ -256,10 +256,30 @@
     width: 100%;
     min-height: 48px;
   }
+
+  .acad-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .acad-summary-card {
+    padding: 12px;
+  }
+
+  .acad-filter-group,
+  .acad-filter-select {
+    width: 100%;
+  }
+
+  .acad-mini-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
 }
 
 @media (max-width: 390px) {
-  .kpi-grid {
+  .kpi-grid,
+  .acad-summary-grid {
     grid-template-columns: 1fr;
   }
 }

@@ -6,7 +6,7 @@
 export const ROUTES = [
   { id: 'dashboard', group: 'main', labelKey: 'navDashboard', icon: 'dashboard', ready: true },
   { id: 'institution', group: 'main', labelKey: 'navInstitution', icon: 'building', ready: true },
-  { id: 'academic', group: 'academic', labelKey: 'navAcademic', icon: 'layers', ready: false },
+  { id: 'academic', group: 'academic', labelKey: 'navAcademic', icon: 'layers', ready: true },
   { id: 'students', group: 'academic', labelKey: 'navStudents', icon: 'users', ready: false },
   { id: 'subjects', group: 'academic', labelKey: 'navSubjects', icon: 'bookOpen', ready: false },
   { id: 'exams', group: 'academic', labelKey: 'navExams', icon: 'clipboardList', ready: false },
