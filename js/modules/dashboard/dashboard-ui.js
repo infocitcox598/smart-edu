@@ -30,6 +30,8 @@ function getActivityIcon(type) {
       return 'layers';
     case ACTIVITY_TYPES.EXAMS_UPDATED:
       return 'clipboardList';
+    case ACTIVITY_TYPES.MARKS_UPDATED:
+      return 'edit';
     case ACTIVITY_TYPES.DATABASE_MIGRATION:
       return 'database';
     default:
@@ -132,7 +134,6 @@ export async function renderDashboardModule(container) {
   const upcomingModules = [
     { id: 'students', labelKey: 'navStudents', iconName: 'users' },
     { id: 'subjects', labelKey: 'navSubjects', iconName: 'bookOpen' },
-    { id: 'marks', labelKey: 'navMarks', iconName: 'edit' },
     { id: 'results', labelKey: 'navResults', iconName: 'award' },
     { id: 'reports', labelKey: 'navReports', iconName: 'barChart' },
     { id: 'documents', labelKey: 'navDocuments', iconName: 'fileText' },
