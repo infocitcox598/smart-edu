@@ -309,6 +309,24 @@
   .exam-card-icon-actions {
     justify-content: flex-end;
   }
+
+  .grading-system-box {
+    padding: 12px;
+  }
+
+  .grading-system-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .grading-compact-table {
+    min-width: 360px;
+  }
+
+  .grd-cell-input {
+    min-height: 40px;
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 390px) {

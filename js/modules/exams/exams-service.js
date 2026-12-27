@@ -8,6 +8,7 @@
 import { db } from '../../core/database.js';
 import { generateId } from '../../core/utilities.js';
 import { logActivity, ACTIVITY_TYPES } from '../../core/activity.js';
+import { STANDARD_GRADING_ID, loadGradingSystems } from '../grading/grading-service.js';
 
 export const EXAM_TYPES = [
   { id: 'half_yearly', bn: 'অর্ধবার্ষিক পরীক্ষা', en: 'Half-Yearly Exam' },
@@ -52,7 +53,7 @@ function makeErr(code, messageBn, messageEn) {
  * Loads exams, exam subject mappings, and supporting academic references in parallel.
  */
 export async function loadExamsSnapshot() {
-  const [exams, examSubjects, academicYears, classes, groups, subjects, marks, results] = await Promise.all([
+  const [exams, examSubjects, academicYears, classes, groups, subjects, marks, results, gradingSystems] = await Promise.all([
     db.getAll('exams'),
     db.getAll('examSubjects'),
     db.getAll('academicYears'),
@@ -61,6 +62,7 @@ export async function loadExamsSnapshot() {
     db.getAll('subjects'),
     db.getAll('marks'),
     db.getAll('results'),
+    loadGradingSystems(),
   ]);
 
   const sortedExams = [...exams].sort((a, b) => {
@@ -101,6 +103,7 @@ export async function loadExamsSnapshot() {
     subjects,
     marks,
     results,
+    gradingSystems,
   };
 }
 
@@ -113,8 +116,9 @@ export async function saveExam(payload) {
   const nameEn = String(payload.nameEn ?? '').trim();
   const examType = EXAM_TYPES.some((t) => t.id === payload.examType) ? payload.examType : 'half_yearly';
   const academicYearId = String(payload.academicYearId ?? '').trim();
-  const classId = String(payload.classId ?? '').trim();
+  const classId = String(payload.classId ?? '').trim(); // Optional — exams do not require a class
   const groupId = String(payload.groupId ?? '').trim();
+  const gradingSystemId = String(payload.gradingSystemId ?? '').trim() || STANDARD_GRADING_ID;
   const startDate = String(payload.startDate ?? '').trim();
   const endDate = String(payload.endDate ?? '').trim();
   const status = EXAM_STATUSES.some((s) => s.id === payload.status) ? payload.status : 'draft';
@@ -130,9 +134,6 @@ export async function saveExam(payload) {
   }
   if (!academicYearId) {
     throw makeErr('REQUIRED', 'একটি শিক্ষাবর্ষ নির্বাচন করুন।', 'Select an academic year.');
-  }
-  if (!classId) {
-    throw makeErr('REQUIRED', 'একটি শ্রেণি নির্বাচন করুন।', 'Select a class.');
   }
   if (startDate && endDate && endDate < startDate) {
     throw makeErr('INVALID_DATE', 'শেষের তারিখ শুরুর তারিখের আগে হতে পারবে না।', 'End date cannot be earlier than start date.');
@@ -155,14 +156,14 @@ export async function saveExam(payload) {
 
   const duplicate = all.find((e) => {
     if (e.id === id) return false;
-    if (e.academicYearId !== academicYearId || e.classId !== classId || String(e.groupId || '') !== groupId) return false;
+    if (e.academicYearId !== academicYearId || String(e.classId || '') !== classId || String(e.groupId || '') !== groupId) return false;
     return (nameBn && norm(e.nameBn || e.name) === norm(nameBn)) || (nameEn && norm(e.nameEn || e.name) === norm(nameEn));
   });
   if (duplicate) {
     throw makeErr(
       'DUPLICATE',
-      'একই শিক্ষাবর্ষ ও শ্রেণিতে এই নামের পরীক্ষা ইতিমধ্যে রয়েছে।',
-      'An exam with this name already exists for the selected year and class.',
+      'একই শিক্ষাবর্ষে এই নামের পরীক্ষা ইতিমধ্যে রয়েছে।',
+      'An exam with this name already exists for the selected academic year.',
     );
   }
 
@@ -177,6 +178,7 @@ export async function saveExam(payload) {
         academicYearId,
         classId,
         groupId,
+        gradingSystemId,
         startDate,
         endDate,
         status,
@@ -194,6 +196,7 @@ export async function saveExam(payload) {
         academicYearId,
         classId,
         groupId,
+        gradingSystemId,
         startDate,
         endDate,
         status,

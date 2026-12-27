@@ -30,6 +30,8 @@ import {
   reorderExamSubject,
   deleteExamSubject,
 } from './exams-service.js';
+import { STANDARD_GRADING_ID } from '../grading/grading-service.js';
+import { openGradingManagerModal } from '../grading/grading-modal.js';
 
 let activeExamId = null; // null => list view, string => subject & marks mapping view
 let searchQuery = '';
@@ -124,6 +126,7 @@ function renderExamListView(container, snapshot) {
   const yearMap = new Map(snapshot.academicYears.map((y) => [y.id, y.name]));
   const classMap = new Map(snapshot.classes.map((c) => [c.id, displayEntityName(c, lang)]));
   const groupMap = new Map(snapshot.groups.map((g) => [g.id, displayEntityName(g, lang)]));
+  const gradingMap = new Map((snapshot.gradingSystems || []).map((g) => [g.id, lang === 'bn' ? (g.nameBn || g.name) : (g.name || g.nameBn)]));
 
   const mappingsByExam = new Map();
   for (const m of snapshot.examSubjects) {
@@ -144,16 +147,20 @@ function renderExamListView(container, snapshot) {
     return true;
   });
 
-  const missingAcademic = snapshot.academicYears.length === 0 || snapshot.classes.length === 0;
+  const missingYear = snapshot.academicYears.length === 0;
 
   container.innerHTML = `
     <div class="page-header">
       <div class="page-header-text">
         <h1 class="page-title">${escapeHtml(L(lang, 'পরীক্ষা ব্যবস্থাপনা', 'Examination Management'))}</h1>
-        <p class="page-subtitle">${escapeHtml(L(lang, 'সাময়িক, বার্ষিক ও মডেল পরীক্ষা তৈরি করুন এবং প্রতিটি পরীক্ষার বিষয়, পূর্ণমান ও পাস নম্বর নির্ধারণ করুন।', 'Create term, annual, and model exams with subject-wise mark distribution and locking controls.'))}</p>
+        <p class="page-subtitle">${escapeHtml(L(lang, 'শ্রেণি ছাড়াই পরীক্ষা তৈরি করুন এবং প্রতিটি পরীক্ষার জন্য আলাদা গ্রেডিং সিস্টেম (স্ট্যান্ডার্ড GPA 5.00 সহ), বিষয় ও নম্বর বণ্টন নির্ধারণ করুন।', 'Create exams with or without a class, and configure per-exam grading systems (including Standard GPA 5.00), subjects, and marks.'))}</p>
       </div>
       <div class="page-actions">
-        <button type="button" class="btn btn-primary" id="btn-create-exam" ${missingAcademic ? 'disabled' : ''}>
+        <button type="button" class="btn btn-outline" id="btn-manage-grading">
+          ${icon('award', 'icon-sm')}
+          ${escapeHtml(L(lang, 'গ্রেডিং সিস্টেম', 'Grading Systems'))}
+        </button>
+        <button type="button" class="btn btn-primary" id="btn-create-exam" ${missingYear ? 'disabled' : ''}>
           + ${escapeHtml(L(lang, 'নতুন পরীক্ষা', 'New Exam'))}
         </button>
       </div>
@@ -161,12 +168,12 @@ function renderExamListView(container, snapshot) {
 
     ${renderListKpis(snapshot, lang, numFmt)}
 
-    ${missingAcademic ? `
+    ${missingYear ? `
       <div class="alert alert-warning" style="margin-bottom: 18px;" role="status">
         <span class="alert-icon">${icon('alertTriangle', 'icon-sm')}</span>
         <div class="alert-body">
-          <div class="alert-title">${escapeHtml(L(lang, 'প্রথমে একাডেমিক সেটআপ সম্পন্ন করুন', 'Complete Academic Setup first'))}</div>
-          <div>${escapeHtml(L(lang, 'নতুন পরীক্ষা তৈরি করতে অন্তত একটি শিক্ষাবর্ষ এবং একটি শ্রেণি থাকতে হবে।', 'At least one academic year and one class are required before creating an exam.'))}</div>
+          <div class="alert-title">${escapeHtml(L(lang, 'প্রথমে একটি শিক্ষাবর্ষ যোগ করুন', 'Add an academic year first'))}</div>
+          <div>${escapeHtml(L(lang, 'নতুন পরীক্ষা তৈরি করতে অন্তত একটি শিক্ষাবর্ষ থাকতে হবে। শ্রেণি ঐচ্ছিক।', 'At least one academic year is required to create an exam. Class is optional.'))}</div>
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="btn-goto-academic">${escapeHtml(L(lang, 'একাডেমিক সেটআপ', 'Open Academic Setup'))}</button>
       </div>
@@ -240,15 +247,15 @@ function renderExamListView(container, snapshot) {
                 </div>
                 <div class="exam-meta-item">
                   <span class="exam-meta-label">${escapeHtml(L(lang, 'শ্রেণি', 'Class'))}</span>
-                  <span class="exam-meta-val">${escapeHtml(classMap.get(exam.classId) || '—')}${exam.groupId ? ` · ${escapeHtml(groupMap.get(exam.groupId) || '')}` : ''}</span>
+                  <span class="exam-meta-val">${escapeHtml(exam.classId ? (classMap.get(exam.classId) || '—') : L(lang, 'সকল শ্রেণি', 'All classes'))}${exam.groupId ? ` · ${escapeHtml(groupMap.get(exam.groupId) || '')}` : ''}</span>
                 </div>
                 <div class="exam-meta-item">
                   <span class="exam-meta-label">${escapeHtml(L(lang, 'বিষয় / পূর্ণমান', 'Subjects / Marks'))}</span>
                   <span class="exam-meta-val tabular-nums">${escapeHtml(formatNumber(maps.length, numFmt))} / ${escapeHtml(formatNumber(totalFull, numFmt))}</span>
                 </div>
                 <div class="exam-meta-item">
-                  <span class="exam-meta-label">${escapeHtml(L(lang, 'ওজন / পাস', 'Weight / Pass'))}</span>
-                  <span class="exam-meta-val tabular-nums">${escapeHtml(formatNumber(exam.weightPercent ?? 100, numFmt))}% / ${escapeHtml(formatNumber(exam.passPercent ?? 33, numFmt))}%</span>
+                  <span class="exam-meta-label">${escapeHtml(L(lang, 'গ্রেডিং সিস্টেম', 'Grading'))}</span>
+                  <span class="exam-meta-val">${escapeHtml(gradingMap.get(exam.gradingSystemId || STANDARD_GRADING_ID) || L(lang, 'স্ট্যান্ডার্ড (GPA 5.00)', 'Standard (GPA 5.00)'))}</span>
                 </div>
               </div>
 
@@ -294,8 +301,14 @@ function renderExamDetailView(container, snapshot, exam) {
   const prefs = formatPrefs(state);
 
   const yearName = snapshot.academicYears.find((y) => y.id === exam.academicYearId)?.name || '—';
-  const className = displayEntityName(snapshot.classes.find((c) => c.id === exam.classId), lang);
+  const className = exam.classId
+    ? displayEntityName(snapshot.classes.find((c) => c.id === exam.classId), lang)
+    : L(lang, 'সকল শ্রেণি', 'All classes');
   const groupName = exam.groupId ? displayEntityName(snapshot.groups.find((g) => g.id === exam.groupId), lang) : '';
+  const gradingObj = (snapshot.gradingSystems || []).find((g) => g.id === (exam.gradingSystemId || STANDARD_GRADING_ID));
+  const gradingName = gradingObj
+    ? (lang === 'bn' ? (gradingObj.nameBn || gradingObj.name) : (gradingObj.name || gradingObj.nameBn))
+    : L(lang, 'স্ট্যান্ডার্ড গ্রেডিং সিস্টেম (GPA 5.00)', 'Standard Grading System (GPA 5.00)');
   const isLocked = exam.status === 'locked';
 
   const mappings = snapshot.examSubjects.filter((m) => m.examId === exam.id);
@@ -314,7 +327,7 @@ function renderExamDetailView(container, snapshot, exam) {
         </button>
         <h1 class="page-title">${escapeHtml(displayEntityName(exam, lang))}</h1>
         <p class="page-subtitle">
-          ${escapeHtml(getExamTypeLabel(exam.examType, lang))} · ${escapeHtml(yearName)} · ${escapeHtml(className)}${groupName ? ` · ${escapeHtml(groupName)}` : ''}
+          ${escapeHtml(getExamTypeLabel(exam.examType, lang))} · ${escapeHtml(yearName)} · ${escapeHtml(className)}${groupName ? ` · ${escapeHtml(groupName)}` : ''} · ${escapeHtml(gradingName)}
         </p>
       </div>
       <div class="page-actions">
@@ -462,12 +475,21 @@ function renderExamDetailView(container, snapshot, exam) {
 
 function openExamModal(container, snapshot, existing = null) {
   const lang = getState().prefs.language;
+  const gradingSystems = snapshot.gradingSystems || [];
+  const defaultGradingObj = gradingSystems.find((g) => g.isDefault) || gradingSystems[0];
+  const defaultGradingId = existing?.gradingSystemId || defaultGradingObj?.id || STANDARD_GRADING_ID;
   const defaultYear = existing?.academicYearId || filterYearId || getState().currentYear?.id || snapshot.academicYears[0]?.id || '';
-  const defaultClass = existing?.classId || filterClassId || snapshot.classes[0]?.id || '';
+  const defaultClass = existing ? (existing.classId || '') : (filterClassId || '');
+
+  const buildScaleSnippet = (gId) => {
+    const g = gradingSystems.find((item) => item.id === gId);
+    if (!g || !Array.isArray(g.scale)) return '';
+    return g.scale.map((r) => `${r.grade}: ${r.min}–${r.max}% (${Number(r.gp).toFixed(2)})`).join(' · ');
+  };
 
   openModal({
     title: existing ? L(lang, 'পরীক্ষা সম্পাদনা', 'Edit Examination') : L(lang, 'নতুন পরীক্ষা তৈরি করুন', 'Create New Examination'),
-    maxWidth: '640px',
+    maxWidth: '660px',
     bodyHtml: `
       <form id="exam-form" class="stack-md">
         <div class="form-grid">
@@ -498,10 +520,22 @@ function openExamModal(container, snapshot, existing = null) {
             </select>
           </div>
           <div class="form-field">
-            <label class="form-label" for="exm-class">${escapeHtml(L(lang, 'শ্রেণি', 'Class'))} <span class="form-required">*</span></label>
-            <select id="exm-class" class="form-select" required>
+            <label class="form-label" for="exm-class">${escapeHtml(L(lang, 'শ্রেণি (ঐচ্ছিক)', 'Class (optional)'))}</label>
+            <select id="exm-class" class="form-select">
+              <option value="">${escapeHtml(L(lang, '— শ্রেণি ছাড়াই / সকল শ্রেণি —', '— No specific class / All —'))}</option>
               ${snapshot.classes.map((c) => `<option value="${escapeHtml(c.id)}" ${defaultClass === c.id ? 'selected' : ''}>${escapeHtml(displayEntityName(c, lang))}</option>`).join('')}
             </select>
+          </div>
+          <div class="form-field is-full">
+            <label class="form-label" for="exm-grading">${escapeHtml(L(lang, 'গ্রেডিং সিস্টেম', 'Grading System'))} <span class="form-required">*</span></label>
+            <select id="exm-grading" class="form-select" required>
+              ${gradingSystems.map((g) => `
+                <option value="${escapeHtml(g.id)}" ${defaultGradingId === g.id ? 'selected' : ''}>
+                  ${escapeHtml(lang === 'bn' ? (g.nameBn || g.name) : (g.name || g.nameBn))}
+                </option>
+              `).join('')}
+            </select>
+            <div class="form-hint" id="exm-grading-preview">${escapeHtml(buildScaleSnippet(defaultGradingId))}</div>
           </div>
           <div class="form-field is-full">
             <label class="form-label" for="exm-group">${escapeHtml(L(lang, 'বিভাগ / গ্রুপ (ঐচ্ছিক)', 'Group / Stream (optional)'))}</label>
@@ -540,6 +574,12 @@ function openExamModal(container, snapshot, existing = null) {
     `,
     onMount: (root, close) => {
       const errEl = root.querySelector('#exam-modal-error');
+      const gradingSelect = root.querySelector('#exm-grading');
+      const gradingPreview = root.querySelector('#exm-grading-preview');
+      gradingSelect?.addEventListener('change', () => {
+        if (gradingPreview) gradingPreview.textContent = buildScaleSnippet(gradingSelect.value);
+      });
+
       root.querySelector('#exam-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
@@ -552,6 +592,7 @@ function openExamModal(container, snapshot, existing = null) {
             academicYearId: root.querySelector('#exm-year')?.value,
             classId: root.querySelector('#exm-class')?.value,
             groupId: root.querySelector('#exm-group')?.value,
+            gradingSystemId: gradingSelect?.value || STANDARD_GRADING_ID,
             startDate: root.querySelector('#exm-start')?.value,
             endDate: root.querySelector('#exm-end')?.value,
             weightPercent: root.querySelector('#exm-weight')?.value,
@@ -574,7 +615,7 @@ function openExamModal(container, snapshot, existing = null) {
 
 function openSubjectMappingModal(container, snapshot, exam, existing = null) {
   const lang = getState().prefs.language;
-  const classSubjects = snapshot.subjects.filter((s) => !s.classId || s.classId === exam.classId);
+  const classSubjects = snapshot.subjects.filter((s) => !exam.classId || !s.classId || s.classId === exam.classId);
   const defaultPassMarks = existing?.passMarks ?? Math.round((100 * (exam.passPercent ?? 33)) / 100);
 
   openModal({
@@ -715,6 +756,13 @@ function bindListEvents(container, snapshot) {
   const lang = getState().prefs.language;
 
   container.querySelector('#btn-goto-academic')?.addEventListener('click', () => navigate('academic'));
+  container.querySelector('#btn-manage-grading')?.addEventListener('click', () => {
+    openGradingManagerModal({
+      onChanged: async () => {
+        await renderExamsSetupModule(container);
+      },
+    });
+  });
   container.querySelector('#btn-create-exam')?.addEventListener('click', () => openExamModal(container, snapshot, null));
 
   container.querySelector('#exam-search-input')?.addEventListener('input', (e) => {

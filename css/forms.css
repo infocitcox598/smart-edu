@@ -1406,7 +1406,70 @@ html[data-theme="dark"] .acad-tab.is-active {
   border-bottom: 0;
   font-variant-numeric: tabular-nums;
 }
+/* ==========================================
+   GRADING SYSTEMS MANAGER
+   ========================================== */
 
+.grading-system-box {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
+.grading-system-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 
+.grading-system-title {
+  font-family: var(--font-heading);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
+.grading-compact-table {
+  font-size: 0.85rem;
+  min-width: 100%;
+}
+
+.grading-compact-table th,
+.grading-compact-table td {
+  padding: 8px 10px;
+}
+
+.grading-compact-table .col-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.grd-cell-input {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 0.875rem;
+  min-width: 68px;
+  font-variant-numeric: tabular-nums;
+}
+
+.grading-scale-preview {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
