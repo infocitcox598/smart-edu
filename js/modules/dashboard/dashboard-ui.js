@@ -36,6 +36,10 @@ function getActivityIcon(type) {
       return 'users';
     case ACTIVITY_TYPES.MARKS_UPDATED:
       return 'edit';
+    case ACTIVITY_TYPES.RESULTS_UPDATED:
+      return 'award';
+    case ACTIVITY_TYPES.REPORT_EXPORTED:
+      return 'barChart';
     case ACTIVITY_TYPES.DATABASE_MIGRATION:
       return 'database';
     default:
@@ -123,7 +127,9 @@ export async function renderDashboardModule(container) {
       value: formatNumber(counts.results || 0, numFmt),
       iconName: 'award',
       tone: 'kpi-tone-green',
-      note: counts.results ? '' : t('kpiEmptyNote', lang),
+      note: counts.results
+        ? `${formatNumber(counts.results, numFmt)} ${lang === 'bn' ? 'টি প্রকাশিত ফলাফল' : 'published results'}`
+        : (lang === 'bn' ? 'ফলাফল তৈরি করুন' : 'Process results'),
       route: 'results',
     },
     {
@@ -139,11 +145,7 @@ export async function renderDashboardModule(container) {
     },
   ];
 
-  const upcomingModules = [
-    { id: 'results', labelKey: 'navResults', iconName: 'award' },
-    { id: 'reports', labelKey: 'navReports', iconName: 'barChart' },
-    { id: 'documents', labelKey: 'navDocuments', iconName: 'fileText' },
-  ];
+  const upcomingModules = [];
 
   container.innerHTML = `
     <section class="dash-hero" aria-label="${escapeHtml(t('dashboardTitle', lang))}">
@@ -387,6 +389,7 @@ export async function renderDashboardModule(container) {
       </div>
     </div>
 
+    ${upcomingModules.length > 0 ? `
     <section class="card">
       <div class="card-header">
         <div>
@@ -407,6 +410,7 @@ export async function renderDashboardModule(container) {
         `).join('')}
       </div>
     </section>
+    ` : ''}
   `;
 
   container.querySelectorAll('[data-nav]').forEach((el) => {

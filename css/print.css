@@ -25,6 +25,39 @@
     display: none !important;
   }
 
+  body.has-printable-modal .app-shell,
+  body.has-printable-modal .main-area,
+  body.has-printable-modal .modal-header,
+  body.has-printable-modal .modal-footer {
+    display: none !important;
+  }
+
+  body.has-printable-modal .modal-root {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.has-printable-modal .modal-dialog {
+    position: static !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  body.has-printable-modal .modal-body {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
   .main-area {
     margin-left: 0 !important;
     padding-bottom: 0 !important;
