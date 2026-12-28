@@ -223,10 +223,13 @@ export function renderWelcomeScreen(container, { onEnterManagement = null } = {}
         <section class="home-section home-dev-card" aria-labelledby="home-dev-heading">
           <div class="home-dev-avatar-wrap">
             <img
-              src="./assets/aistudio/1764175437808_b4aca170.jpg"
+              src="./assets/images/developer-mozammel.jpg"
               alt="${escapeHtml(isBn ? 'মোজাম্মেল হক' : 'Mozammel Haque')}"
+              width="108"
+              height="108"
               class="home-dev-avatar"
-              loading="lazy"
+              loading="eager"
+              decoding="async"
             />
           </div>
           <div class="home-dev-info">
@@ -239,14 +242,14 @@ export function renderWelcomeScreen(container, { onEnterManagement = null } = {}
             </p>
             <div class="home-dev-contact">
               <a
-                href="https://wa.me/8801846108851"
+                href="https://wa.me/mojammel598"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="home-wa-btn"
-                aria-label="WhatsApp +8801846108851"
+                aria-label="Let's chat on WhatsApp!"
               >
                 ${renderWhatsAppIcon()}
-                <span class="font-mono">+8801846108851</span>
+                <span>Let’s chat on WhatsApp!</span>
               </a>
             </div>
           </div>

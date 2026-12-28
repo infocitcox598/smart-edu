@@ -4,7 +4,7 @@
  * and on subpath hosts such as GitHub Pages (/repo-name/).
  */
 
-const CACHE_VERSION = 'smart-edu-v1.0.18';
+const CACHE_VERSION = 'smart-edu-v1.0.19';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -23,6 +23,7 @@ const PRECACHE_PATHS = [
   './assets/icons/icon-512.png',
   './assets/icons/apple-touch-icon.png',
   './assets/images/welcome-campus.jpg',
+  './assets/images/developer-mozammel.jpg',
 ];
 
 const INDEX_URL = resolveUrl('./index.html');
