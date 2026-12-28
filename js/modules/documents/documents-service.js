@@ -220,3 +220,87 @@ export function formatTranscriptDate(isoOrDate, lang = 'en') {
   const year = d.getFullYear();
   return `${day} ${month} ${year}.`;
 }
+
+export const TRANSCRIPT_THEMES = Object.freeze({
+  teal: {
+    id: 'teal',
+    labelBn: 'বোর্ড টিল',
+    labelEn: 'Board Teal',
+    frame: '#2B6E82',
+    frameOuter: '#1A4E5E',
+    accent: '#154C79',
+    soft: '#F0F6F8',
+    gold: '#B8943F',
+  },
+  navy: {
+    id: 'navy',
+    labelBn: 'রয়্যাল নেভি',
+    labelEn: 'Royal Navy',
+    frame: '#1E3A5F',
+    frameOuter: '#142B4F',
+    accent: '#142B4F',
+    soft: '#F1F5FA',
+    gold: '#C59D3B',
+  },
+  emerald: {
+    id: 'emerald',
+    labelBn: 'এমেরাল্ড সবুজ',
+    labelEn: 'Emerald',
+    frame: '#1F6B4A',
+    frameOuter: '#14532D',
+    accent: '#14532D',
+    soft: '#F0F7F3',
+    gold: '#B8943F',
+  },
+  gold: {
+    id: 'gold',
+    labelBn: 'ক্লাসিক গোল্ড',
+    labelEn: 'Classic Gold',
+    frame: '#8A6721',
+    frameOuter: '#5E4412',
+    accent: '#5E4412',
+    soft: '#FAF6EC',
+    gold: '#B8943F',
+  },
+});
+
+export const DEFAULT_TRANSCRIPT_OPTS = Object.freeze({
+  transcriptLang: 'en', // 'en' | 'bn'
+  theme: 'teal',
+  topHeading: '',
+  subHeading: 'BANGLADESH',
+  centreName: '',
+  studentType: 'Regular',
+  pubDate: '',
+  showInstitution: false,
+  showCentre: false,
+  showRegistration: false,
+  showSerial: true,
+  showGradingScale: true,
+  showMarks: false,
+  showMerit: true,
+  showWatermark: true,
+  signLeft: 'Written by',
+  signMid: 'Compared by',
+  signRight: 'Controller of Examinations',
+});
+
+export function normalizeTranscriptOpts(raw = null) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const themeId = TRANSCRIPT_THEMES[src.theme] ? src.theme : DEFAULT_TRANSCRIPT_OPTS.theme;
+  return {
+    ...DEFAULT_TRANSCRIPT_OPTS,
+    ...src,
+    transcriptLang: src.transcriptLang === 'bn' ? 'bn' : 'en',
+    theme: themeId,
+    showInstitution: Boolean(src.showInstitution),
+    showCentre: Boolean(src.showCentre),
+    showRegistration: Boolean(src.showRegistration),
+    showSerial: src.showSerial !== false,
+    showGradingScale: src.showGradingScale !== false,
+    showMarks: Boolean(src.showMarks),
+    showMerit: src.showMerit !== false,
+    showWatermark: src.showWatermark !== false,
+  };
+}
+

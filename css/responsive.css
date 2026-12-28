@@ -552,8 +552,13 @@
   }
 
   .doc-opts-grid,
+  .doc-switch-grid,
   .doc-planned-grid {
     grid-template-columns: 1fr;
+  }
+
+  .doc-theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .doc-stu-nav-bar {
@@ -566,14 +571,19 @@
   }
 
   .doc-preview-stage {
-    justify-content: flex-start;
-    padding: 10px;
+    padding: 10px 8px;
+  }
+
+  .doc-cust-footer-bar .btn {
+    flex: 1;
+    min-height: 44px;
   }
 }
 
 @media (min-width: 769px) and (max-width: 1024px) {
   .doc-opts-grid,
   .doc-planned-grid,
+  .doc-theme-grid,
   .home-features-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

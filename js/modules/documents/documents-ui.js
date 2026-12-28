@@ -1,9 +1,12 @@
 /**
  * Smart Edu — Documents Hub & Official A4 Academic Transcript UI
- * Renders an authentic double-framed Bangladesh Education Board style
- * A4 Academic Transcript with live preview, native A4 print, and
- * real offline PDF download (html2canvas + jsPDF), plus a clean list
- * of remaining document features queued for upcoming updates.
+ * Renders an ornate double-framed Bangladesh Education Board style
+ * A4 Academic Transcript with:
+ *  - Dedicated full-page Customize screen (Institution/Centre/Registration OFF by default)
+ *  - 4 refined certificate border color themes
+ *  - Auto-fit responsive mobile preview + optional 100% zoom
+ *  - Native A4 portrait print and real offline PDF download (html2canvas + jsPDF)
+ *  - Clean roadmap list of upcoming document features
  */
 
 import { db } from '../../core/database.js';
@@ -16,46 +19,40 @@ import { loadResultsWorkspace, computeExamResults } from '../results/results-ser
 import { normalizeDigits } from '../results/merit-rank-engine.js';
 import {
   PLANNED_DOCUMENT_MODULES,
+  TRANSCRIPT_THEMES,
+  DEFAULT_TRANSCRIPT_OPTS,
+  normalizeTranscriptOpts,
   buildTranscriptModel,
   buildMarksheetFileName,
   formatTranscriptDate,
 } from './documents-service.js';
 
-const OPTS_STORAGE_KEY = 'smartedu_transcript_opts_v1';
+const OPTS_STORAGE_KEY = 'smartedu_transcript_opts_v2';
+const A4_WIDTH_PX = 794;
+const A4_HEIGHT_PX = 1123;
 
 let selectedExamId = '';
 let filterClassId = '';
 let filterSectionId = '';
 let selectedStudentId = '';
 let studentSearch = '';
-let optsOpen = false;
+let activeView = 'preview'; // 'preview' | 'customize'
+let previewZoomMode = 'fit'; // 'fit' | 'actual'
 let isExportingPdf = false;
 let cachedData = null;
+let resizeBound = false;
 
 function L(lang, bn, en) {
   return lang === 'bn' ? bn : en;
 }
 
 function loadSavedOpts() {
-  const defaults = {
-    transcriptLang: 'en', // 'en' | 'bn' — English default matches reference image
-    topHeading: '',
-    subHeading: 'BANGLADESH',
-    centreName: '',
-    studentType: 'Regular',
-    pubDate: '',
-    showMarks: false,
-    showMerit: true,
-    signLeft: 'Written by',
-    signMid: 'Compared by',
-    signRight: 'Controller of Examinations',
-  };
   try {
     const raw = localStorage.getItem(OPTS_STORAGE_KEY);
-    if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    if (!raw) return normalizeTranscriptOpts(null);
+    return normalizeTranscriptOpts(JSON.parse(raw));
   } catch {
-    return defaults;
+    return normalizeTranscriptOpts(null);
   }
 }
 
@@ -117,9 +114,38 @@ function applyA4PortraitPrintOrientation() {
   styleEl.textContent = '@media print { @page { size: A4 portrait; margin: 0; } }';
 }
 
+function applyPreviewScale() {
+  const stage = document.getElementById('doc-preview-stage');
+  const scaler = document.getElementById('doc-a4-scaler');
+  const sheet = document.getElementById('at-active-sheet');
+  if (!stage || !scaler || !sheet) return;
+
+  if (previewZoomMode === 'actual') {
+    scaler.style.width = `${A4_WIDTH_PX}px`;
+    scaler.style.height = 'auto';
+    sheet.style.transform = 'none';
+    return;
+  }
+
+  const availW = Math.max(260, stage.clientWidth - 20);
+  const scale = Math.min(1, availW / A4_WIDTH_PX);
+  const naturalH = sheet.offsetHeight || A4_HEIGHT_PX;
+  sheet.style.transform = scale < 1 ? `scale(${scale})` : 'none';
+  scaler.style.width = `${Math.round(A4_WIDTH_PX * scale)}px`;
+  scaler.style.height = `${Math.round(naturalH * scale)}px`;
+}
+
+function bindPreviewResizeOnce() {
+  if (resizeBound) return;
+  resizeBound = true;
+  window.addEventListener('resize', () => {
+    if (activeView === 'preview') applyPreviewScale();
+  });
+}
+
 /**
- * Generates pure HTML for the A4 Academic Transcript matching the reference image.
- * Uses explicit hex colors via .at-* classes so html2canvas renders accurately in any theme.
+ * Generates pure HTML for the ornate double-framed A4 Academic Transcript.
+ * Uses explicit hex theme vars so html2canvas renders faithfully regardless of dark mode.
  */
 function renderAcademicTranscriptHtml({
   row,
@@ -133,6 +159,7 @@ function renderAcademicTranscriptHtml({
   const tLang = opts.transcriptLang === 'bn' ? 'bn' : 'en';
   const isBn = tLang === 'bn';
   const fmt = isBn ? 'bn' : 'en';
+  const theme = TRANSCRIPT_THEMES[opts.theme] || TRANSCRIPT_THEMES.teal;
 
   const yearMap = new Map(ws.academicYears.map((y) => [y.id, y.name]));
   const classMap = new Map(ws.classes.map((c) => [c.id, displayEntityName(c, tLang)]));
@@ -172,19 +199,33 @@ function renderAcademicTranscriptHtml({
     ? opts.pubDate.trim()
     : formatTranscriptDate(pubDateRaw, tLang);
 
+  const showInstitution = Boolean(opts.showInstitution);
+  const showCentre = Boolean(opts.showCentre);
+  const showRegistration = Boolean(opts.showRegistration);
+  const showSerial = opts.showSerial !== false;
+  const showGradingScale = opts.showGradingScale !== false;
   const showMarks = Boolean(opts.showMarks);
+  const showWatermark = opts.showWatermark !== false;
   const showMeritRow = meritEnabled && opts.showMerit !== false;
 
   const mainCount = model.mainSubjects.length;
   const totalBodyRows = mainCount + (model.hasAdditional ? 1 + model.additionalSubjects.length : 0) + model.excludedSubjects.length;
+  const finalStatusPassed = row.status === 'passed';
+  const finalStatusText = row.status === 'passed'
+    ? (isBn ? 'উত্তীর্ণ' : 'PASSED')
+    : row.status === 'absent'
+      ? (isBn ? 'অনুপস্থিত' : 'ABSENT')
+      : row.status === 'incomplete'
+        ? (isBn ? 'অসম্পূর্ণ' : 'INCOMPLETE')
+        : (isBn ? 'অকৃতকার্য' : 'FAILED');
 
   const labels = isBn
     ? {
         transcript: 'একাডেমিক ট্রান্সক্রিপ্ট',
         serial: 'ক্রমিক নং:',
         lg: 'লেটার গ্রেড',
-        ci: 'নম্বরের ব্যাপ্তি',
-        gp: 'গ্রেড পয়েন্ট',
+        ci: 'ব্যাপ্তি',
+        gp: 'জিপি',
         stuName: 'শিক্ষার্থীর নাম',
         father: 'পিতার নাম',
         mother: 'মাতার নাম',
@@ -192,9 +233,11 @@ function renderAcademicTranscriptHtml({
         centre: 'কেন্দ্র / শ্রেণি',
         roll: 'রোল নম্বর',
         reg: 'রেজিস্ট্রেশন / আইডি',
+        classSec: 'শ্রেণি / শাখা',
         type: 'শিক্ষার্থীর ধরন',
         merit: 'মেধাক্রম',
-        sl: 'ক্রমিক\nনং',
+        result: 'ফলাফল',
+        sl: 'ক্রমিক',
         subject: 'বিষয়ের নাম',
         marks: 'প্রাপ্ত নম্বর',
         letterGrade: 'লেটার\nগ্রেড',
@@ -221,15 +264,17 @@ function renderAcademicTranscriptHtml({
         inst: 'Name of Institution',
         centre: 'Name of Centre',
         roll: 'Roll No.',
-        reg: 'Registration No. :',
+        reg: 'Registration No.',
+        classSec: 'Class / Section',
         type: 'Type of Student',
         merit: 'Merit Position',
+        result: 'Result',
         sl: 'Sl.\nNo.',
         subject: 'Name of Subjects',
         marks: 'Marks',
         letterGrade: 'Letter\nGrade',
         gradePoint: 'Grade\nPoint',
-        gpaNoAdd: 'GPA\n(Without\nadditional\nSubject)',
+        gpaNoAdd: 'GPA\n(Without\nAdditional)',
         gpa: 'GPA',
         additional: 'Additional Subject:',
         gpAbove2: 'GP Above 2',
@@ -242,169 +287,233 @@ function renderAcademicTranscriptHtml({
 
   const renderSubName = (s) => escapeHtml(isBn ? (s.nameBn || s.name || s.nameEn) : (s.nameEn || s.name || s.nameBn));
   const colSpanSubHeader = 4 + (showMarks ? 1 : 0);
+  const classSecValue = [className, sectionName].filter(Boolean).join(' · ');
+
+  const themeVars = `--at-frame:${theme.frame};--at-frame-outer:${theme.frameOuter};--at-accent:${theme.accent};--at-soft:${theme.soft};--at-gold:${theme.gold};`;
 
   return `
-    <div class="at-sheet" id="at-active-sheet">
-      <div class="at-inner-frame">
-        <!-- Top Board / Institution Heading -->
-        <header class="at-top-header">
-          <div class="at-board-title">${escapeHtml(topHeading)}</div>
-          <div class="at-country-title">${escapeHtml(subHeading)}</div>
-          <div class="at-exam-title">${escapeHtml(examTitle)}</div>
-        </header>
+    <div class="at-sheet" id="at-active-sheet" data-at-theme="${escapeHtml(theme.id)}" style="${themeVars}">
+      <div class="at-outer-frame">
+        <div class="at-inner-frame">
+          <span class="at-corner at-tl" aria-hidden="true"></span>
+          <span class="at-corner at-tr" aria-hidden="true"></span>
+          <span class="at-corner at-bl" aria-hidden="true"></span>
+          <span class="at-corner at-br" aria-hidden="true"></span>
 
-        <!-- 3-Column Band: Serial | Logo & Transcript | Grading Scale Table -->
-        <div class="at-mid-band">
-          <div class="at-serial-box">
-            <span>${escapeHtml(labels.serial)}</span>
-            <span>${escapeHtml(serialPrefix)}</span>
-            <strong>${escapeHtml(rollText)}</strong>
+          ${showWatermark ? `<img src="${logoSrc}" alt="" aria-hidden="true" class="at-watermark" />` : ''}
+
+          <!-- Top Heading -->
+          <header class="at-top-header">
+            <div class="at-board-title">${escapeHtml(topHeading)}</div>
+            <div class="at-country-title">${escapeHtml(subHeading)}</div>
+            <div class="at-gold-divider" aria-hidden="true"></div>
+            <div class="at-exam-pill">${escapeHtml(examTitle)}</div>
+          </header>
+
+          <!-- 3-Column Band: Serial | Emblem & Transcript | Grading Scale -->
+          <div class="at-mid-band">
+            <div class="at-serial-col">
+              ${showSerial ? `
+                <div class="at-serial-badge">
+                  <span class="at-serial-label">${escapeHtml(labels.serial)}</span>
+                  <strong class="at-serial-num">${escapeHtml(serialPrefix)}-${escapeHtml(rollText)}</strong>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="at-emblem-box">
+              <div class="at-logo-ring">
+                <img src="${logoSrc}" alt="${escapeHtml(instDisplay)}" class="at-logo-img" />
+              </div>
+              <div class="at-kicker">${escapeHtml(labels.transcript)}</div>
+            </div>
+
+            <div class="at-scale-wrap">
+              ${showGradingScale ? `
+                <table class="at-scale-table">
+                  <thead>
+                    <tr>
+                      <th>${escapeHtml(labels.lg)}</th>
+                      <th>${escapeHtml(labels.ci)}</th>
+                      <th>${escapeHtml(labels.gp)}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${model.gradingLegend.map((g) => `
+                      <tr>
+                        <td class="at-scale-grade">${escapeHtml(g.grade)}</td>
+                        <td>${escapeHtml(g.interval)}</td>
+                        <td>${escapeHtml(g.gp)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              ` : ''}
+            </div>
           </div>
 
-          <div class="at-emblem-box">
-            <img src="${logoSrc}" alt="${escapeHtml(instDisplay)}" class="at-logo-img" />
-            <div class="at-kicker">${escapeHtml(labels.transcript)}</div>
-          </div>
+          <!-- Student Metadata Block -->
+          <section class="at-meta-card">
+            <div class="at-meta-row">
+              <span class="at-meta-label">${escapeHtml(labels.stuName)}</span>
+              <span class="at-meta-colon">:</span>
+              <span class="at-meta-val at-meta-name">${escapeHtml(stuName)}</span>
+            </div>
+            <div class="at-meta-row">
+              <span class="at-meta-label">${escapeHtml(labels.father)}</span>
+              <span class="at-meta-colon">:</span>
+              <span class="at-meta-val">${escapeHtml(fatherName)}</span>
+            </div>
+            <div class="at-meta-row">
+              <span class="at-meta-label">${escapeHtml(labels.mother)}</span>
+              <span class="at-meta-colon">:</span>
+              <span class="at-meta-val">${escapeHtml(motherName)}</span>
+            </div>
+            ${showInstitution ? `
+              <div class="at-meta-row">
+                <span class="at-meta-label">${escapeHtml(labels.inst)}</span>
+                <span class="at-meta-colon">:</span>
+                <span class="at-meta-val">${escapeHtml(instDisplay)}${eiin ? ` <span class="at-eiin-tag">[ EIIN: ${escapeHtml(eiin)} ]</span>` : ''}</span>
+              </div>
+            ` : ''}
+            ${showCentre ? `
+              <div class="at-meta-row">
+                <span class="at-meta-label">${escapeHtml(labels.centre)}</span>
+                <span class="at-meta-colon">:</span>
+                <span class="at-meta-val">${escapeHtml(centreText)}</span>
+              </div>
+            ` : ''}
+            <div class="at-meta-row at-meta-split">
+              <div class="at-meta-pair">
+                <span class="at-meta-label">${escapeHtml(labels.roll)}</span>
+                <span class="at-meta-colon">:</span>
+                <span class="at-meta-val"><strong>${escapeHtml(rollText)}</strong></span>
+              </div>
+              ${showRegistration ? `
+                <div class="at-meta-pair at-meta-pair-right">
+                  <span class="at-meta-label">${escapeHtml(labels.reg)}</span>
+                  <span class="at-meta-colon">:</span>
+                  <span class="at-meta-val"><strong>${escapeHtml(regText)}</strong></span>
+                </div>
+              ` : (classSecValue ? `
+                <div class="at-meta-pair at-meta-pair-right">
+                  <span class="at-meta-label">${escapeHtml(labels.classSec)}</span>
+                  <span class="at-meta-colon">:</span>
+                  <span class="at-meta-val"><strong>${escapeHtml(classSecValue)}</strong></span>
+                </div>
+              ` : '')}
+            </div>
+            <div class="at-meta-row at-meta-split at-meta-last">
+              <div class="at-meta-pair">
+                <span class="at-meta-label">${escapeHtml(labels.type)}</span>
+                <span class="at-meta-colon">:</span>
+                <span class="at-meta-val">${escapeHtml(studentTypeText)}</span>
+              </div>
+              <div class="at-meta-pair at-meta-pair-right">
+                ${showMeritRow && row.meritEligible && row.meritRank !== null ? `
+                  <span class="at-meta-label">${escapeHtml(labels.merit)}</span>
+                  <span class="at-meta-colon">:</span>
+                  <span class="at-meta-val"><strong>${escapeHtml(formatNumber(row.meritRank, fmt))}</strong></span>
+                ` : `
+                  <span class="at-meta-label">${escapeHtml(labels.result)}</span>
+                  <span class="at-meta-colon">:</span>
+                  <span class="at-meta-val ${finalStatusPassed ? 'is-pass-txt' : 'is-fail-txt'}"><strong>${escapeHtml(finalStatusText)}</strong></span>
+                `}
+              </div>
+            </div>
+          </section>
 
-          <div class="at-scale-wrap">
-            <table class="at-scale-table">
+          <!-- Main Subject Grades Table -->
+          <div class="at-table-section">
+            <table class="at-grades-table">
               <thead>
                 <tr>
-                  <th>${escapeHtml(labels.lg)}</th>
-                  <th>${escapeHtml(labels.ci)}</th>
-                  <th>${escapeHtml(labels.gp)}</th>
+                  <th class="at-th-sl">${escapeHtml(labels.sl).replace(/\n/g, '<br/>')}</th>
+                  <th class="at-th-sub">${escapeHtml(labels.subject)}</th>
+                  ${showMarks ? `<th class="at-th-num">${escapeHtml(labels.marks)}</th>` : ''}
+                  <th class="at-th-lg">${escapeHtml(labels.letterGrade).replace(/\n/g, '<br/>')}</th>
+                  <th class="at-th-gp">${escapeHtml(labels.gradePoint).replace(/\n/g, '<br/>')}</th>
+                  ${model.hasAdditional ? `<th class="at-th-gpa-no">${escapeHtml(labels.gpaNoAdd).replace(/\n/g, '<br/>')}</th>` : ''}
+                  <th class="at-th-gpa">${escapeHtml(labels.gpa)}</th>
                 </tr>
               </thead>
               <tbody>
-                ${model.gradingLegend.map((g) => `
-                  <tr>
-                    <td>${escapeHtml(g.grade)}</td>
-                    <td>${escapeHtml(g.interval)}</td>
-                    <td>${escapeHtml(g.gp)}</td>
+                ${model.mainSubjects.map((s, idx) => `
+                  <tr class="${idx % 2 === 1 ? 'at-row-alt' : ''}">
+                    <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
+                    <td class="at-td-sub">${renderSubName(s)}</td>
+                    ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু' : 'ABS') : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
+                    <td class="at-td-center at-td-grade">${escapeHtml(s.grade || '-')}</td>
+                    <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
+                    ${idx === 0 && model.hasAdditional ? `<td class="at-td-gpa-big" rowspan="${mainCount}">${escapeHtml(model.gpaWithoutAdditionalText)}</td>` : ''}
+                    ${idx === 0 ? `<td class="at-td-gpa-big at-td-gpa-final" rowspan="${Math.max(1, totalBodyRows)}">
+                      <div class="at-gpa-final-val">${escapeHtml(model.finalGpaText)}</div>
+                      <div class="at-gpa-final-lbl">${escapeHtml(finalStatusText)}</div>
+                    </td>` : ''}
+                  </tr>
+                `).join('')}
+
+                ${model.hasAdditional ? `
+                  <tr class="at-add-heading-row">
+                    <td colspan="${colSpanSubHeader + 1}"><strong>${escapeHtml(labels.additional)}</strong></td>
+                  </tr>
+                  ${model.additionalSubjects.map((s, idx) => `
+                    <tr>
+                      <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
+                      <td class="at-td-sub">${renderSubName(s)}</td>
+                      ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু' : 'ABS') : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
+                      <td class="at-td-center at-td-grade">${escapeHtml(s.grade || '-')}</td>
+                      <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
+                      ${idx === 0 ? `
+                        <td class="at-td-bonus" rowspan="${model.additionalSubjects.length}">
+                          <div class="at-bonus-top">${escapeHtml(labels.gpAbove2)}</div>
+                          <div class="at-bonus-val">${escapeHtml(model.additionalBonusText)}</div>
+                        </td>
+                      ` : ''}
+                    </tr>
+                  `).join('')}
+                ` : ''}
+
+                ${model.excludedSubjects.map((s) => `
+                  <tr class="at-excl-row">
+                    <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
+                    <td class="at-td-sub">${renderSubName(s)} <span class="at-excl-tag">(${escapeHtml(labels.hifzNote)})</span></td>
+                    ${showMarks ? `<td class="at-td-center">${s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
+                    <td class="at-td-center">${escapeHtml(s.grade || '-')}</td>
+                    <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
+                    ${model.hasAdditional ? '<td class="at-td-center">—</td>' : ''}
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
+
+          <!-- Footer: Date & 3 Signatures -->
+          <footer class="at-footer">
+            <div class="at-pub-date">
+              <div class="at-pub-label">${escapeHtml(labels.pubDate)}</div>
+              <div class="at-pub-val">${escapeHtml(pubDateText)}</div>
+            </div>
+
+            <div class="at-sign-grid">
+              <div class="at-sign-col">
+                <div class="at-sign-space"></div>
+                <div class="at-sign-line"></div>
+                <div class="at-sign-label">${escapeHtml(labels.signLeft)}</div>
+              </div>
+              <div class="at-sign-col">
+                <div class="at-sign-space"></div>
+                <div class="at-sign-line"></div>
+                <div class="at-sign-label">${escapeHtml(labels.signMid)}</div>
+              </div>
+              <div class="at-sign-col">
+                ${sigSrc ? `<img src="${sigSrc}" alt="Signature" class="at-sign-img" />` : '<div class="at-sign-space"></div>'}
+                <div class="at-sign-line"></div>
+                <div class="at-sign-label">${escapeHtml(labels.signRight)}</div>
+              </div>
+            </div>
+          </footer>
         </div>
-
-        <!-- Student Metadata Key-Value Block -->
-        <section class="at-meta-table">
-          <div class="at-meta-row">
-            <span class="at-meta-label">${escapeHtml(labels.stuName)}</span>
-            <span class="at-meta-val">: <em>${escapeHtml(stuName)}</em></span>
-          </div>
-          <div class="at-meta-row">
-            <span class="at-meta-label">${escapeHtml(labels.father)}</span>
-            <span class="at-meta-val">: <em>${escapeHtml(fatherName)}</em></span>
-          </div>
-          <div class="at-meta-row">
-            <span class="at-meta-label">${escapeHtml(labels.mother)}</span>
-            <span class="at-meta-val">: <em>${escapeHtml(motherName)}</em></span>
-          </div>
-          <div class="at-meta-row">
-            <span class="at-meta-label">${escapeHtml(labels.inst)}</span>
-            <span class="at-meta-val">: <em>${escapeHtml(instDisplay)}${eiin ? ` [ ${escapeHtml(eiin)} ]` : ''}</em></span>
-          </div>
-          <div class="at-meta-row">
-            <span class="at-meta-label">${escapeHtml(labels.centre)}</span>
-            <span class="at-meta-val">: <em>${escapeHtml(centreText)}</em></span>
-          </div>
-          <div class="at-meta-row">
-            <span class="at-meta-label">${escapeHtml(labels.roll)}</span>
-            <span class="at-meta-val">: <em>${escapeHtml(rollText)}</em> &nbsp; <strong>${escapeHtml(labels.reg)}</strong> <em>${escapeHtml(regText)}</em></span>
-          </div>
-          <div class="at-meta-row">
-            <span class="at-meta-label">${escapeHtml(labels.type)}</span>
-            <span class="at-meta-val">: <strong>${escapeHtml(studentTypeText)}</strong>${showMeritRow && row.meritEligible && row.meritRank !== null ? ` &nbsp; · &nbsp; <strong>${escapeHtml(labels.merit)}:</strong> <em>${escapeHtml(formatNumber(row.meritRank, fmt))}</em>` : ''}</span>
-          </div>
-        </section>
-
-        <!-- Main Academic Transcript Table -->
-        <table class="at-grades-table">
-          <thead>
-            <tr>
-              <th class="at-th-sl">${escapeHtml(labels.sl).replace(/\n/g, '<br/>')}</th>
-              <th class="at-th-sub">${escapeHtml(labels.subject)}</th>
-              ${showMarks ? `<th class="at-th-num">${escapeHtml(labels.marks)}</th>` : ''}
-              <th class="at-th-lg">${escapeHtml(labels.letterGrade).replace(/\n/g, '<br/>')}</th>
-              <th class="at-th-gp">${escapeHtml(labels.gradePoint).replace(/\n/g, '<br/>')}</th>
-              ${model.hasAdditional ? `<th class="at-th-gpa-no">${escapeHtml(labels.gpaNoAdd).replace(/\n/g, '<br/>')}</th>` : ''}
-              <th class="at-th-gpa">${escapeHtml(labels.gpa)}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${model.mainSubjects.map((s, idx) => `
-              <tr>
-                <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
-                <td class="at-td-sub">${renderSubName(s)}</td>
-                ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু' : 'ABS') : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
-                <td class="at-td-center">${escapeHtml(s.grade || '-')}</td>
-                <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
-                ${idx === 0 && model.hasAdditional ? `<td class="at-td-gpa-big" rowspan="${mainCount}">${escapeHtml(model.gpaWithoutAdditionalText)}</td>` : ''}
-                ${idx === 0 ? `<td class="at-td-gpa-big at-td-gpa-final" rowspan="${Math.max(1, totalBodyRows)}">${escapeHtml(model.finalGpaText)}</td>` : ''}
-              </tr>
-            `).join('')}
-
-            ${model.hasAdditional ? `
-              <tr class="at-add-heading-row">
-                <td colspan="${colSpanSubHeader + (model.hasAdditional ? 1 : 0)}"><strong>${escapeHtml(labels.additional)}</strong></td>
-              </tr>
-              ${model.additionalSubjects.map((s, idx) => `
-                <tr>
-                  <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
-                  <td class="at-td-sub">${renderSubName(s)}</td>
-                  ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু' : 'ABS') : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
-                  <td class="at-td-center">${escapeHtml(s.grade || '-')}</td>
-                  <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
-                  ${idx === 0 ? `
-                    <td class="at-td-bonus" rowspan="${model.additionalSubjects.length}">
-                      <div class="at-bonus-top">${escapeHtml(labels.gpAbove2)}</div>
-                      <div class="at-bonus-val">${escapeHtml(model.additionalBonusText)}</div>
-                    </td>
-                  ` : ''}
-                </tr>
-              `).join('')}
-            ` : ''}
-
-            ${model.excludedSubjects.map((s) => `
-              <tr class="at-excl-row">
-                <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
-                <td class="at-td-sub">${renderSubName(s)} <span class="at-excl-tag">(${escapeHtml(labels.hifzNote)})</span></td>
-                ${showMarks ? `<td class="at-td-center">${s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
-                <td class="at-td-center">${escapeHtml(s.grade || '-')}</td>
-                <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
-                ${model.hasAdditional ? '<td class="at-td-center">—</td>' : ''}
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-
-        <!-- Bottom Publication Date & Signature Row -->
-        <footer class="at-footer">
-          <div class="at-pub-date">
-            <div class="at-pub-label">${escapeHtml(labels.pubDate)}</div>
-            <div class="at-pub-val">${escapeHtml(pubDateText)}</div>
-          </div>
-
-          <div class="at-sign-grid">
-            <div class="at-sign-col">
-              <div class="at-sign-space"></div>
-              <div class="at-sign-line"></div>
-              <div class="at-sign-label">${escapeHtml(labels.signLeft)}</div>
-            </div>
-            <div class="at-sign-col">
-              <div class="at-sign-space"></div>
-              <div class="at-sign-line"></div>
-              <div class="at-sign-label">${escapeHtml(labels.signMid)}</div>
-            </div>
-            <div class="at-sign-col">
-              ${sigSrc ? `<img src="${sigSrc}" alt="Signature" class="at-sign-img" />` : '<div class="at-sign-space"></div>'}
-              <div class="at-sign-line"></div>
-              <div class="at-sign-label">${escapeHtml(labels.signRight)}</div>
-            </div>
-          </div>
-        </footer>
       </div>
     </div>
   `;
@@ -428,13 +537,13 @@ async function exportSheetToPdf(sheetEl, fileName, lang) {
     }
   }
 
-  // Clone into an isolated offscreen A4 host (794px @ 96dpi = 210mm) so CSS transforms/theme never affect capture
   const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;background:#FFFFFF;z-index:-1;overflow:hidden;';
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${A4_WIDTH_PX}px;height:${A4_HEIGHT_PX}px;background:#FFFFFF;z-index:-1;overflow:hidden;`;
   const clone = sheetEl.cloneNode(true);
   clone.style.transform = 'none';
-  clone.style.width = '794px';
-  clone.style.minHeight = '1123px';
+  clone.style.width = `${A4_WIDTH_PX}px`;
+  clone.style.minHeight = `${A4_HEIGHT_PX}px`;
+  clone.style.height = `${A4_HEIGHT_PX}px`;
   clone.style.margin = '0';
   clone.style.boxShadow = 'none';
   host.appendChild(clone);
@@ -446,12 +555,11 @@ async function exportSheetToPdf(sheetEl, fileName, lang) {
       useCORS: true,
       allowTaint: true,
       backgroundColor: '#FFFFFF',
-      width: 794,
-      height: 1123,
-      windowWidth: 794,
-      windowHeight: 1123,
+      width: A4_WIDTH_PX,
+      height: A4_HEIGHT_PX,
+      windowWidth: A4_WIDTH_PX,
+      windowHeight: A4_HEIGHT_PX,
       onclone: (clonedDoc) => {
-        // Ensure zero dark mode or oklch interference on cloned root
         clonedDoc.documentElement.setAttribute('data-theme', 'light');
         clonedDoc.documentElement.classList.remove('dark');
         clonedDoc.body.style.background = '#FFFFFF';
@@ -501,6 +609,227 @@ function renderPlannedDocsSection(lang) {
   `;
 }
 
+function renderCustomizePage(container, state, meritEnabled) {
+  const lang = state.prefs.language;
+  const draft = { ...transcriptOpts };
+
+  const toggleRow = (key, titleBn, titleEn, descBn, descEn) => `
+    <label class="doc-switch-row" for="cust-${key}">
+      <div class="doc-switch-copy">
+        <div class="doc-switch-title">${escapeHtml(L(lang, titleBn, titleEn))}</div>
+        <div class="doc-switch-desc">${escapeHtml(L(lang, descBn, descEn))}</div>
+      </div>
+      <span class="doc-switch-wrap">
+        <input type="checkbox" id="cust-${key}" class="doc-switch-input" data-cust-toggle="${key}" ${draft[key] ? 'checked' : ''} />
+        <span class="doc-switch-track" aria-hidden="true"><span class="doc-switch-thumb"></span></span>
+      </span>
+    </label>
+  `;
+
+  container.innerHTML = `
+    <div class="stack-md doc-customize-page">
+      <div class="page-header no-print">
+        <div class="page-header-text">
+          <div class="doc-cust-breadcrumb">
+            <button type="button" class="btn btn-outline btn-sm" id="doc-cust-back">
+              ${icon('arrowLeft', 'icon-sm')}
+              ${escapeHtml(L(lang, 'ট্রান্সক্রিপ্টে ফিরে যান', 'Back to Transcript'))}
+            </button>
+          </div>
+          <h1 class="page-title">${escapeHtml(L(lang, 'ট্রান্সক্রিপ্ট কাস্টমাইজেশন', 'Transcript Customization'))}</h1>
+          <p class="page-subtitle">${escapeHtml(L(lang, 'একাডেমিক ট্রান্সক্রিপ্টে কোন তথ্য দেখাতে চান, রঙের থিম, ভাষা ও স্বাক্ষর লেবেল এখান থেকে নির্ধারণ করুন। পরিবর্তনগুলো সংরক্ষণ করলে প্রিন্ট ও PDF উভয়ে প্রযোজ্য হবে।', 'Choose visible transcript fields, border color theme, language, and signature titles for both Print and PDF.'))}</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-outline" id="doc-cust-reset">
+            ${escapeHtml(L(lang, 'ডিফল্ট রিসেট', 'Reset Default'))}
+          </button>
+          <button type="button" class="btn btn-primary" id="doc-cust-save">
+            ${icon('check', 'icon-sm')}
+            ${escapeHtml(L(lang, 'সংরক্ষণ ও দেখুন', 'Save & Preview'))}
+          </button>
+        </div>
+      </div>
+
+      <!-- Visibility Toggles -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">${escapeHtml(L(lang, 'তথ্য প্রদর্শন (চালু / বন্ধ)', 'Field Visibility'))}</h2>
+            <p class="card-desc">${escapeHtml(L(lang, 'প্রতিষ্ঠানের নাম, কেন্দ্র এবং রেজিস্ট্রেশন নম্বর ডিফল্টভাবে বন্ধ থাকে — প্রয়োজন হলে চালু করুন।', 'Name of Institute, Centre, and Registration No. are OFF by default — toggle ON when needed.'))}</p>
+          </div>
+        </div>
+        <div class="doc-switch-grid">
+          ${toggleRow('showInstitution', 'প্রতিষ্ঠানের নাম (Name of Institution)', 'Name of Institution', 'শিক্ষার্থীর তথ্যের তালিকায় প্রতিষ্ঠানের নাম ও EIIN দেখাবে।', 'Show institution name and EIIN in student details.')}
+          ${toggleRow('showCentre', 'কেন্দ্রের নাম (Name of Centre)', 'Name of Centre', 'পরীক্ষার কেন্দ্র বা শ্রেণি/ঠিকানার তথ্য দেখাবে।', 'Show exam centre line in student details.')}
+          ${toggleRow('showRegistration', 'রেজিস্ট্রেশন নম্বর (Registration No.)', 'Registration No.', 'রোল নম্বরের পাশে রেজিস্ট্রেশন/আইডি নম্বর দেখাবে।', 'Show Registration / ID number beside Roll No.')}
+          ${toggleRow('showSerial', 'ক্রমিক নম্বর (Serial No.)', 'Serial No.', 'বাম পাশে ট্রান্সক্রিপ্টের ক্রমিক নম্বর দেখাবে।', 'Show serial number badge in header.')}
+          ${toggleRow('showGradingScale', 'গ্রেডিং স্কেল টেবিল', 'Grading Scale Table', 'ডান পাশে গ্রেড ও নম্বরের ব্যাপ্তির টেবিল দেখাবে।', 'Show compact grade interval table on the right.')}
+          ${toggleRow('showMarks', 'প্রাপ্ত নম্বর কলাম', 'Numeric Marks Column', 'বিষয়ের পাশে লিখিত/মোট প্রাপ্ত নম্বর দেখাবে।', 'Show obtained/full marks column next to subjects.')}
+          ${meritEnabled ? toggleRow('showMerit', 'মেধাক্রম (Merit Position)', 'Merit Position', 'উত্তীর্ণ শিক্ষার্থীর মেধাক্রম দেখাবে।', 'Display merit position on the transcript.') : ''}
+          ${toggleRow('showWatermark', 'জলছাপ লোগো (Watermark)', 'Watermark Emblem', 'নম্বর টেবিলের পেছনে প্রতিষ্ঠানের হালকা জলছাপ দেখাবে।', 'Show subtle institution crest watermark behind table.')}
+        </div>
+      </section>
+
+      <!-- Border Theme Picker -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">${escapeHtml(L(lang, 'বর্ডার ডিজাইন থিম', 'Border Color Theme'))}</h2>
+            <p class="card-desc">${escapeHtml(L(lang, 'ট্রান্সক্রিপ্টের ফ্রেম ও শিরোনামের জন্য পছন্দের রঙ নির্বাচন করুন।', 'Pick a refined border and heading palette for the certificate frame.'))}</p>
+          </div>
+        </div>
+        <div class="doc-theme-grid">
+          ${Object.values(TRANSCRIPT_THEMES).map((th) => `
+            <button
+              type="button"
+              class="doc-theme-card ${draft.theme === th.id ? 'is-active' : ''}"
+              data-cust-theme="${escapeHtml(th.id)}"
+            >
+              <span class="doc-theme-swatch" style="border-color:${th.frame};background:${th.soft};">
+                <span class="doc-theme-dot" style="background:${th.accent};"></span>
+                <span class="doc-theme-bar" style="background:${th.gold};"></span>
+              </span>
+              <span class="doc-theme-name">${escapeHtml(L(lang, th.labelBn, th.labelEn))}</span>
+            </button>
+          `).join('')}
+        </div>
+      </section>
+
+      <!-- Language & Text Details -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">${escapeHtml(L(lang, 'ভাষা ও শিরোনাম তথ্য', 'Language & Headings'))}</h2>
+            <p class="card-desc">${escapeHtml(L(lang, 'শীর্ষ শিরোনাম ফাঁকা রাখলে স্বয়ংক্রিয়ভাবে আপনার প্রতিষ্ঠানের নাম ব্যবহৃত হবে।', 'Leave Top Heading blank to automatically use your institution name.'))}</p>
+          </div>
+        </div>
+        <div class="doc-opts-grid">
+          <div class="form-field">
+            <label class="form-label" for="cust-lang">${escapeHtml(L(lang, 'ট্রান্সক্রিপ্টের ভাষা', 'Transcript Language'))}</label>
+            <select id="cust-lang" class="form-select">
+              <option value="en" ${draft.transcriptLang === 'en' ? 'selected' : ''}>English (Board Format)</option>
+              <option value="bn" ${draft.transcriptLang === 'bn' ? 'selected' : ''}>বাংলা (Bangla Format)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cust-top">${escapeHtml(L(lang, 'শীর্ষ শিরোনাম', 'Top Heading'))}</label>
+            <input id="cust-top" class="form-input" type="text" value="${escapeHtml(draft.topHeading)}" placeholder="${escapeHtml(state.institution?.nameEn || state.institution?.nameBn || 'Institution Name')}" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cust-sub">${escapeHtml(L(lang, 'উপ-শিরোনাম', 'Sub Heading'))}</label>
+            <input id="cust-sub" class="form-input" type="text" value="${escapeHtml(draft.subHeading)}" placeholder="BANGLADESH" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cust-centre">${escapeHtml(L(lang, 'কেন্দ্রের নাম (কেন্দ্র চালু থাকলে)', 'Centre Name (when ON)'))}</label>
+            <input id="cust-centre" class="form-input" type="text" value="${escapeHtml(draft.centreName)}" placeholder="${escapeHtml(state.institution?.address || 'Centre Name')}" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cust-type">${escapeHtml(L(lang, 'শিক্ষার্থীর ধরন', 'Type of Student'))}</label>
+            <input id="cust-type" class="form-input" type="text" value="${escapeHtml(draft.studentType)}" placeholder="Regular" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cust-pub">${escapeHtml(L(lang, 'ফলাফল প্রকাশের তারিখ', 'Publication Date'))}</label>
+            <input id="cust-pub" class="form-input" type="text" value="${escapeHtml(draft.pubDate)}" placeholder="7 November 2026." />
+          </div>
+        </div>
+      </section>
+
+      <!-- Signature Labels -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">${escapeHtml(L(lang, 'স্বাক্ষর লেবেল', 'Signature Labels'))}</h2>
+            <p class="card-desc">${escapeHtml(L(lang, 'নিচের ৩টি স্বাক্ষরের শিরোনাম পরিবর্তন করুন।', 'Customize the three footer signature lines.'))}</p>
+          </div>
+        </div>
+        <div class="doc-opts-grid">
+          <div class="form-field">
+            <label class="form-label" for="cust-s1">${escapeHtml(L(lang, 'বাম স্বাক্ষর', 'Left Signature'))}</label>
+            <input id="cust-s1" class="form-input" type="text" value="${escapeHtml(draft.signLeft)}" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cust-s2">${escapeHtml(L(lang, 'মাঝের স্বাক্ষর', 'Middle Signature'))}</label>
+            <input id="cust-s2" class="form-input" type="text" value="${escapeHtml(draft.signMid)}" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cust-s3">${escapeHtml(L(lang, 'ডান স্বাক্ষর', 'Right Signature'))}</label>
+            <input id="cust-s3" class="form-input" type="text" value="${escapeHtml(draft.signRight)}" />
+          </div>
+        </div>
+      </section>
+
+      <div class="doc-cust-footer-bar">
+        <button type="button" class="btn btn-outline" id="doc-cust-back-btm">
+          ${icon('arrowLeft', 'icon-sm')}
+          ${escapeHtml(L(lang, 'বাতিল / ফিরে যান', 'Cancel & Back'))}
+        </button>
+        <button type="button" class="btn btn-primary" id="doc-cust-save-btm">
+          ${icon('check', 'icon-sm')}
+          ${escapeHtml(L(lang, 'সংরক্ষণ করে ট্রান্সক্রিপ্ট দেখুন', 'Save & Open Transcript'))}
+        </button>
+      </div>
+    </div>
+  `;
+
+  container.querySelectorAll('[data-cust-toggle]').forEach((el) => {
+    el.addEventListener('change', () => {
+      draft[el.getAttribute('data-cust-toggle')] = el.checked;
+    });
+  });
+
+  container.querySelectorAll('[data-cust-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.theme = btn.getAttribute('data-cust-theme');
+      container.querySelectorAll('[data-cust-theme]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+    });
+  });
+
+  const bindText = (id, key) => {
+    const el = container.querySelector(id);
+    if (!el) return;
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      draft[key] = el.value;
+    });
+  };
+  bindText('#cust-lang', 'transcriptLang');
+  bindText('#cust-top', 'topHeading');
+  bindText('#cust-sub', 'subHeading');
+  bindText('#cust-centre', 'centreName');
+  bindText('#cust-type', 'studentType');
+  bindText('#cust-pub', 'pubDate');
+  bindText('#cust-s1', 'signLeft');
+  bindText('#cust-s2', 'signMid');
+  bindText('#cust-s3', 'signRight');
+
+  const goBack = () => {
+    activeView = 'preview';
+    renderDocumentsWorkspace(container, { reloadDb: false });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const commitSave = () => {
+    transcriptOpts = normalizeTranscriptOpts(draft);
+    saveOpts(transcriptOpts);
+    showToast(L(lang, 'ট্রান্সক্রিপ্ট সেটিংস সংরক্ষিত হয়েছে।', 'Transcript settings saved.'), 'success');
+    activeView = 'preview';
+    renderDocumentsWorkspace(container, { reloadDb: false });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  container.querySelector('#doc-cust-back')?.addEventListener('click', goBack);
+  container.querySelector('#doc-cust-back-btm')?.addEventListener('click', goBack);
+  container.querySelector('#doc-cust-save')?.addEventListener('click', commitSave);
+  container.querySelector('#doc-cust-save-btm')?.addEventListener('click', commitSave);
+  container.querySelector('#doc-cust-reset')?.addEventListener('click', () => {
+    transcriptOpts = normalizeTranscriptOpts(DEFAULT_TRANSCRIPT_OPTS);
+    saveOpts(transcriptOpts);
+    showToast(L(lang, 'ডিফল্ট সেটিংসে রিসেট করা হয়েছে।', 'Reset to default settings.'), 'info');
+    renderCustomizePage(container, state, meritEnabled);
+  });
+}
+
 export async function renderDocumentsWorkspace(container, { reloadDb = true } = {}) {
   const state = getState();
   const lang = state.prefs.language;
@@ -515,7 +844,6 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
   const gradingSystem = exam ? getExamGradingSystem(ws, exam) : null;
   const cohortStudents = exam ? getCohortStudents(ws, exam) : [];
 
-  // Always compute merit ranks across the full session/class/exam cohort
   const computed = exam
     ? computeExamResults({
         exam,
@@ -528,6 +856,12 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
     : null;
 
   const meritEnabled = computed ? computed.meritConfig.meritRankEnabled !== false : true;
+
+  if (activeView === 'customize') {
+    renderCustomizePage(container, state, meritEnabled);
+    return;
+  }
+
   const yearMap = new Map(ws.academicYears.map((y) => [y.id, y.name]));
   const classMap = new Map(ws.classes.map((c) => [c.id, displayEntityName(c, lang)]));
   const sectionsForFilter = ws.sections.filter((s) => {
@@ -535,7 +869,6 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
     return !cls || s.classId === cls;
   });
 
-  // Filter selectable students (by section + quick search), preserving cohort ranks!
   const qNorm = normalizeDigits(studentSearch).trim().toLowerCase();
   const selectableRows = computed
     ? computed.rows.filter((r) => {
@@ -560,6 +893,7 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
     : null;
 
   applyA4PortraitPrintOrientation();
+  bindPreviewResizeOnce();
 
   container.innerHTML = `
     <div class="stack-md">
@@ -569,7 +903,7 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
           <p class="page-subtitle">${escapeHtml(L(lang, 'বোর্ড স্ট্যান্ডার্ড A4 একাডেমিক ট্রান্সক্রিপ্ট তৈরি, সরাসরি প্রিন্ট এবং PDF ডাউনলোড করুন।', 'Generate official A4 Academic Transcripts with instant print and offline PDF download.'))}</p>
         </div>
         <div class="page-actions">
-          <button type="button" class="btn btn-outline" id="doc-toggle-opts">
+          <button type="button" class="btn btn-outline" id="doc-open-customize">
             ${icon('settings', 'icon-sm')}
             ${escapeHtml(L(lang, 'কাস্টমাইজ', 'Customize'))}
           </button>
@@ -583,70 +917,6 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
           </button>
         </div>
       </div>
-
-      ${optsOpen ? `
-        <section class="card no-print">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">${escapeHtml(L(lang, 'মার্কশিট সেটিংস ও কাস্টমাইজেশন', 'Transcript Settings'))}</h2>
-              <p class="card-desc">${escapeHtml(L(lang, 'পরিবর্তনগুলো স্বয়ংক্রিয়ভাবে সংরক্ষিত থাকবে এবং A4 প্রিন্ট ও PDF উভয়ে প্রযোজ্য হবে।', 'Changes are saved locally for both print and PDF output.'))}</p>
-            </div>
-          </div>
-          <div class="doc-opts-grid">
-            <div class="form-field">
-              <label class="form-label" for="opt-lang">${escapeHtml(L(lang, 'মার্কশিটের ভাষা', 'Transcript Language'))}</label>
-              <select id="opt-lang" class="form-select">
-                <option value="en" ${transcriptOpts.transcriptLang === 'en' ? 'selected' : ''}>English (Board Format)</option>
-                <option value="bn" ${transcriptOpts.transcriptLang === 'bn' ? 'selected' : ''}>বাংলা (Bangla Format)</option>
-              </select>
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-top">${escapeHtml(L(lang, 'শীর্ষ শিরোনাম (ফাঁকা রাখলে প্রতিষ্ঠানের নাম)', 'Top Heading (blank = Institution)'))}</label>
-              <input id="opt-top" class="form-input" type="text" value="${escapeHtml(transcriptOpts.topHeading)}" placeholder="BOARD OF INTERMEDIATE AND SECONDARY EDUCATION..." />
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-sub">${escapeHtml(L(lang, 'উপ-শিরোনাম', 'Sub Heading'))}</label>
-              <input id="opt-sub" class="form-input" type="text" value="${escapeHtml(transcriptOpts.subHeading)}" placeholder="BANGLADESH" />
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-centre">${escapeHtml(L(lang, 'কেন্দ্রের নাম (ঐচ্ছিক)', 'Centre Name (Optional)'))}</label>
-              <input id="opt-centre" class="form-input" type="text" value="${escapeHtml(transcriptOpts.centreName)}" placeholder="${escapeHtml(state.institution?.address || 'Centre / Class')}" />
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-type">${escapeHtml(L(lang, 'শিক্ষার্থীর ধরন', 'Type of Student'))}</label>
-              <input id="opt-type" class="form-input" type="text" value="${escapeHtml(transcriptOpts.studentType)}" placeholder="Regular" />
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-pub">${escapeHtml(L(lang, 'ফলাফল প্রকাশের তারিখ', 'Publication Date'))}</label>
-              <input id="opt-pub" class="form-input" type="text" value="${escapeHtml(transcriptOpts.pubDate)}" placeholder="7 November 2026." />
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-s1">${escapeHtml(L(lang, 'বাম স্বাক্ষর লেবেল', 'Left Signature'))}</label>
-              <input id="opt-s1" class="form-input" type="text" value="${escapeHtml(transcriptOpts.signLeft)}" />
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-s2">${escapeHtml(L(lang, 'মাঝের স্বাক্ষর লেবেল', 'Middle Signature'))}</label>
-              <input id="opt-s2" class="form-input" type="text" value="${escapeHtml(transcriptOpts.signMid)}" />
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="opt-s3">${escapeHtml(L(lang, 'ডান স্বাক্ষর লেবেল', 'Right Signature'))}</label>
-              <input id="opt-s3" class="form-input" type="text" value="${escapeHtml(transcriptOpts.signRight)}" />
-            </div>
-          </div>
-          <div class="doc-opts-checks">
-            <label class="doc-check-label">
-              <input type="checkbox" id="opt-show-marks" ${transcriptOpts.showMarks ? 'checked' : ''} />
-              <span>${escapeHtml(L(lang, 'বিষয়ভিত্তিক প্রাপ্ত নম্বর কলাম দেখান', 'Show numeric Marks column'))}</span>
-            </label>
-            ${meritEnabled ? `
-              <label class="doc-check-label">
-                <input type="checkbox" id="opt-show-merit" ${transcriptOpts.showMerit !== false ? 'checked' : ''} />
-                <span>${escapeHtml(L(lang, 'মেধাক্রম প্রদর্শন করুন', 'Show Merit Position'))}</span>
-              </label>
-            ` : ''}
-          </div>
-        </section>
-      ` : ''}
 
       ${!exam ? `
         <div class="card no-print">
@@ -729,8 +999,14 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
             </div>
           </div>
         ` : `
-          <section class="doc-preview-stage" aria-label="A4 Academic Transcript Preview">
-            <div class="doc-a4-viewport">
+          <div class="doc-preview-bar no-print">
+            <span class="doc-preview-label">${escapeHtml(L(lang, 'A4 প্রিভিউ', 'A4 Preview'))} · ${escapeHtml(L(lang, (TRANSCRIPT_THEMES[transcriptOpts.theme] || TRANSCRIPT_THEMES.teal).labelBn, (TRANSCRIPT_THEMES[transcriptOpts.theme] || TRANSCRIPT_THEMES.teal).labelEn))}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="doc-zoom-toggle">
+              ${escapeHtml(previewZoomMode === 'fit' ? L(lang, '১০০% জুম', '100% Zoom') : L(lang, 'স্ক্রিনে ফিট করুন', 'Fit Screen'))}
+            </button>
+          </div>
+          <section class="doc-preview-stage ${previewZoomMode === 'actual' ? 'is-actual' : ''}" id="doc-preview-stage" aria-label="A4 Academic Transcript Preview">
+            <div class="doc-a4-scaler" id="doc-a4-scaler">
               ${renderAcademicTranscriptHtml({
                 row: activeRow,
                 model,
@@ -749,49 +1025,23 @@ export async function renderDocumentsWorkspace(container, { reloadDb = true } = 
     </div>
   `;
 
+  if (activeRow && model) {
+    requestAnimationFrame(applyPreviewScale);
+  }
+
   container.querySelector('#doc-goto-exams')?.addEventListener('click', () => navigate('exams'));
   container.querySelector('#doc-goto-marks')?.addEventListener('click', () => navigate('marks'));
 
-  container.querySelector('#doc-toggle-opts')?.addEventListener('click', () => {
-    optsOpen = !optsOpen;
+  container.querySelector('#doc-open-customize')?.addEventListener('click', () => {
+    activeView = 'customize';
     renderDocumentsWorkspace(container, { reloadDb: false });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  const bindOpt = (id, key, isCheckbox = false) => {
-    const el = container.querySelector(id);
-    if (!el) return;
-    el.addEventListener(isCheckbox ? 'change' : 'input', () => {
-      transcriptOpts = { ...transcriptOpts, [key]: isCheckbox ? el.checked : el.value };
-      saveOpts(transcriptOpts);
-      if (isCheckbox || id === '#opt-lang') {
-        renderDocumentsWorkspace(container, { reloadDb: false });
-      } else if (activeRow && model) {
-        const viewport = container.querySelector('.doc-a4-viewport');
-        if (viewport) {
-          viewport.innerHTML = renderAcademicTranscriptHtml({
-            row: activeRow,
-            model,
-            exam,
-            ws,
-            institution: state.institution,
-            meritEnabled,
-            opts: transcriptOpts,
-          });
-        }
-      }
-    });
-  };
-  bindOpt('#opt-lang', 'transcriptLang');
-  bindOpt('#opt-top', 'topHeading');
-  bindOpt('#opt-sub', 'subHeading');
-  bindOpt('#opt-centre', 'centreName');
-  bindOpt('#opt-type', 'studentType');
-  bindOpt('#opt-pub', 'pubDate');
-  bindOpt('#opt-s1', 'signLeft');
-  bindOpt('#opt-s2', 'signMid');
-  bindOpt('#opt-s3', 'signRight');
-  bindOpt('#opt-show-marks', 'showMarks', true);
-  bindOpt('#opt-show-merit', 'showMerit', true);
+  container.querySelector('#doc-zoom-toggle')?.addEventListener('click', () => {
+    previewZoomMode = previewZoomMode === 'fit' ? 'actual' : 'fit';
+    renderDocumentsWorkspace(container, { reloadDb: false });
+  });
 
   container.querySelector('#doc-exam-sel')?.addEventListener('change', (e) => {
     selectedExamId = e.target.value;

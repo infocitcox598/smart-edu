@@ -8,6 +8,9 @@ import {
   buildTranscriptModel,
   buildMarksheetFileName,
   formatTranscriptDate,
+  TRANSCRIPT_THEMES,
+  DEFAULT_TRANSCRIPT_OPTS,
+  normalizeTranscriptOpts,
 } from '../js/modules/documents/documents-service.js';
 
 const STD_SYSTEM = {
@@ -108,4 +111,20 @@ test('buildMarksheetFileName, formatTranscriptDate, and PLANNED_DOCUMENT_MODULES
   assert.ok(PLANNED_DOCUMENT_MODULES.length >= 6);
   assert.ok(PLANNED_DOCUMENT_MODULES.some((m) => m.id === 'admit-card'));
   assert.ok(PLANNED_DOCUMENT_MODULES.some((m) => m.id === 'testimonial'));
+});
+
+test('DEFAULT_TRANSCRIPT_OPTS hides Institution, Centre, and Registration by default and normalizes safely', () => {
+  assert.equal(DEFAULT_TRANSCRIPT_OPTS.showInstitution, false);
+  assert.equal(DEFAULT_TRANSCRIPT_OPTS.showCentre, false);
+  assert.equal(DEFAULT_TRANSCRIPT_OPTS.showRegistration, false);
+  assert.equal(DEFAULT_TRANSCRIPT_OPTS.showSerial, true);
+  assert.equal(DEFAULT_TRANSCRIPT_OPTS.showGradingScale, true);
+
+  const normalized = normalizeTranscriptOpts({ showInstitution: true, theme: 'invalid-theme', transcriptLang: 'bn' });
+  assert.equal(normalized.showInstitution, true);
+  assert.equal(normalized.showCentre, false);
+  assert.equal(normalized.showRegistration, false);
+  assert.equal(normalized.theme, 'teal');
+  assert.equal(normalized.transcriptLang, 'bn');
+  assert.ok(TRANSCRIPT_THEMES.navy && TRANSCRIPT_THEMES.emerald && TRANSCRIPT_THEMES.gold);
 });
