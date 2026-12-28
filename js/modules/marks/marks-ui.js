@@ -886,14 +886,14 @@ function renderSubjectGrid(container, ws, exam, examSubject, students, gradingSy
                   data-row-key="${escapeHtml(stu.id)}"
                   class="${dirtyKeys.has(stu.id) ? 'is-dirty' : ''} ${!ev.valid ? 'is-invalid-row' : ''} ${ev.status === 'absent' ? 'is-absent-row' : ''} ${ev.status === 'exempt' ? 'is-exempt-row' : ''}"
                 >
-                  <td class="col-roll tabular-nums"><strong>${escapeHtml(formatNumber(stu.roll, numFmt).replace(/,/g, ''))}</strong></td>
-                  <td class="mk-name-cell">
+                  <td class="col-roll tabular-nums mk-sc-roll" data-label="${escapeHtml(L(lang, 'রোল', 'Roll'))}"><strong>${escapeHtml(formatNumber(stu.roll, numFmt).replace(/,/g, ''))}</strong></td>
+                  <td class="mk-name-cell mk-sc-name">
                     <div class="mk-student-name">${escapeHtml(displayEntityName(stu, lang))}</div>
                     <div class="mk-row-error" data-cell="err" ${ev.errors.length ? '' : 'hidden'}>${escapeHtml(ev.errors[0] || '')}</div>
                   </td>
                   ${useComponents
                     ? components.map((c) => `
-                      <td class="col-num mk-input-col">
+                      <td class="col-num mk-input-col mk-sc-input ${components.length === 1 ? 'mk-sc-input-full' : components.length === 2 ? 'mk-sc-input-half' : ''}" data-label="${escapeHtml(`${L(lang, c.bn, c.en)} (${formatNumber(c.max, numFmt)})`)}">
                         <input
                           type="text"
                           inputmode="decimal"
@@ -909,7 +909,7 @@ function renderSubjectGrid(container, ws, exam, examSubject, students, gradingSy
                       </td>
                     `).join('')
                     : `
-                      <td class="col-num mk-input-col">
+                      <td class="col-num mk-input-col mk-sc-input mk-sc-input-full" data-label="${escapeHtml(`${L(lang, 'প্রাপ্ত নম্বর', 'Marks')} (${formatNumber(examSubject.fullMarks, numFmt)})`)}">
                         <input
                           type="text"
                           inputmode="decimal"
@@ -925,18 +925,18 @@ function renderSubjectGrid(container, ws, exam, examSubject, students, gradingSy
                       </td>
                     `
                   }
-                  <td class="no-print col-center">
+                  <td class="no-print col-center mk-sc-att" data-label="${escapeHtml(L(lang, 'অবস্থা', 'Attendance'))}">
                     <div class="mk-status-seg" role="group" aria-label="Status">
                       <button type="button" class="mk-seg-btn ${draft.status === 'present' ? 'is-active' : ''}" data-status-btn="present" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, 'উপস্থিত', 'Present'))}">${escapeHtml(L(lang, 'উপ', 'P'))}</button>
                       <button type="button" class="mk-seg-btn is-abs ${draft.status === 'absent' ? 'is-active' : ''}" data-status-btn="absent" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, 'অনুপস্থিত', 'Absent'))}">${escapeHtml(L(lang, 'অনু', 'A'))}</button>
                       <button type="button" class="mk-seg-btn is-ex ${draft.status === 'exempt' ? 'is-active' : ''}" data-status-btn="exempt" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, 'অব্যাহতি', 'Exempt'))}">${escapeHtml(L(lang, 'অব্যা', 'E'))}</button>
                     </div>
                   </td>
-                  <td class="col-num tabular-nums" data-cell="total"><strong>${ev.total !== null ? escapeHtml(formatNumber(ev.total, numFmt)) : '—'}</strong></td>
-                  <td class="col-num tabular-nums" data-cell="pct">${ev.percentage !== null ? `${escapeHtml(formatNumber(ev.percentage, numFmt))}%` : '—'}</td>
-                  <td class="col-center" data-cell="grade"><span class="mk-grade-badge ${gradeBadgeClass(ev)}">${escapeHtml(ev.grade)}</span></td>
-                  <td class="col-num tabular-nums" data-cell="gp">${ev.gp !== null ? escapeHtml(Number(ev.gp).toFixed(2)) : '—'}</td>
-                  <td class="col-center" data-cell="status">${statusPillHtml(ev, lang)}</td>
+                  <td class="col-num tabular-nums mk-sc-stat" data-label="${escapeHtml(L(lang, 'মোট', 'Total'))}" data-cell="total"><strong>${ev.total !== null ? escapeHtml(formatNumber(ev.total, numFmt)) : '—'}</strong></td>
+                  <td class="col-num tabular-nums mk-sc-stat" data-label="%" data-cell="pct">${ev.percentage !== null ? `${escapeHtml(formatNumber(ev.percentage, numFmt))}%` : '—'}</td>
+                  <td class="col-center mk-sc-stat" data-label="${escapeHtml(L(lang, 'গ্রেড', 'Grade'))}" data-cell="grade"><span class="mk-grade-badge ${gradeBadgeClass(ev)}">${escapeHtml(ev.grade)}</span></td>
+                  <td class="col-num tabular-nums mk-sc-stat" data-label="GP" data-cell="gp">${ev.gp !== null ? escapeHtml(Number(ev.gp).toFixed(2)) : '—'}</td>
+                  <td class="col-center mk-sc-stat" data-label="${escapeHtml(L(lang, 'ফলাফল', 'Result'))}" data-cell="status">${statusPillHtml(ev, lang)}</td>
                 </tr>
               `).join('')}
             </tbody>
