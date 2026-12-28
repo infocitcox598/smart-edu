@@ -12,6 +12,7 @@ const state = {
   institution: null,
   currentYear: null,
   route: 'dashboard',
+  showHome: true,
   onboardingMode: 'welcome', // 'welcome' | 'wizard'
   sidebarOpen: false,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,

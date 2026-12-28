@@ -33,9 +33,9 @@ const appRoot = document.getElementById('app');
 let settingsMenuOpen = false;
 let lastRenderedShellKey = '';
 let exitModalOpen = false;
-let allowAppExit = false;
+let returningToHome = false;
 let backGuardBound = false;
-let historyStep = -1;
+let historyStep = 0;
 
 const ROUTE_RENDERERS = {
   dashboard: renderDashboardModule,
@@ -233,6 +233,9 @@ function renderAppShell(state) {
                   <button type="button" class="dropdown-item" data-menu-nav="settings" role="menuitem">
                     ${icon('settings', 'icon-sm')} ${escapeHtml(t('navSettings', lang))}
                   </button>
+                  <button type="button" class="dropdown-item" data-go-home role="menuitem">
+                    ${icon('arrowLeft', 'icon-sm')} ${escapeHtml(lang === 'bn' ? 'হোম পেইজ' : 'Home Page')}
+                  </button>
                   <div class="dropdown-sep"></div>
                   <button type="button" class="dropdown-item" data-toggle-lang role="menuitem">
                     ${icon('globe', 'icon-sm')} ${escapeHtml(lang === 'en' ? 'বাংলায় দেখুন' : 'Switch to English')}
@@ -314,6 +317,12 @@ function bindShellEvents() {
     });
   });
 
+  document.querySelector('[data-go-home]')?.addEventListener('click', () => {
+    settingsMenuOpen = false;
+    if (dropdown) dropdown.hidden = true;
+    exitToHome(historyStep);
+  });
+
   document.querySelector('[data-toggle-lang]')?.addEventListener('click', () => {
     settingsMenuOpen = false;
     if (dropdown) dropdown.hidden = true;
@@ -369,8 +378,14 @@ function render(state) {
     if (state.onboardingMode === 'wizard') {
       renderSetupWizard(appRoot);
     } else {
-      renderWelcomeScreen(appRoot);
+      renderWelcomeScreen(appRoot, { onEnterManagement: enterManagementApp });
     }
+    return;
+  }
+
+  if (state.showHome) {
+    lastRenderedShellKey = '';
+    renderWelcomeScreen(appRoot, { onEnterManagement: enterManagementApp });
     return;
   }
 
@@ -461,6 +476,79 @@ function setupEnvironmentListeners() {
   });
 }
 
+function stampHomeEntry() {
+  try {
+    if (!window.history?.replaceState) return;
+    const cleanUrl = `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState({ smartEduHome: true, smartEduStep: 0 }, '', cleanUrl);
+    historyStep = 0;
+  } catch {
+    // Ignore history API restrictions in sandboxed environments
+  }
+}
+
+function enterManagementApp() {
+  try {
+    if (window.history?.pushState) {
+      const st = window.history.state;
+      if (!st?.smartEduHome) {
+        stampHomeEntry();
+      }
+      window.history.pushState({ smartEduExitBase: true, route: 'dashboard', smartEduStep: 1 }, '', '#dashboard');
+      window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: 2 }, '', '#dashboard');
+      historyStep = 2;
+    }
+  } catch {
+    // Ignore history API restrictions in sandboxed environments
+  }
+  setState({ showHome: false, onboardingMode: 'welcome', route: 'dashboard', sidebarOpen: false });
+}
+
+function exitToHome(currentBaseStep) {
+  const steps = Math.max(0, Number(currentBaseStep) || 0);
+  if (steps <= 0) {
+    stampHomeEntry();
+    setState({ showHome: true, sidebarOpen: false, route: 'dashboard' });
+    return;
+  }
+
+  returningToHome = true;
+  let settled = false;
+  const finishHome = () => {
+    if (settled) return;
+    settled = true;
+    returningToHome = false;
+    historyStep = 0;
+    try {
+      if (!window.history.state?.smartEduHome) {
+        stampHomeEntry();
+      }
+    } catch { /* ignore */ }
+    setState({ showHome: true, sidebarOpen: false, route: 'dashboard' });
+  };
+
+  const onHomePop = (e) => {
+    if (e.state?.smartEduHome || !returningToHome) {
+      window.removeEventListener('popstate', onHomePop);
+      finishHome();
+    }
+  };
+  window.addEventListener('popstate', onHomePop);
+
+  try {
+    window.history.go(-steps);
+  } catch {
+    window.removeEventListener('popstate', onHomePop);
+    finishHome();
+    return;
+  }
+
+  setTimeout(() => {
+    window.removeEventListener('popstate', onHomePop);
+    finishHome();
+  }, 180);
+}
+
 function syncRouteHistoryGuard(route) {
   try {
     if (!window.history?.replaceState || !window.history?.pushState) return;
@@ -474,10 +562,17 @@ function syncRouteHistoryGuard(route) {
         }
         return;
       }
-      // Arrived/returned to Dashboard via sidebar, bottom nav, link, or initial load:
+      // Never overwrite the Home root entry (e.g. immediately after completing setup wizard)
+      if (st?.smartEduHome) {
+        window.history.pushState({ smartEduExitBase: true, route: 'dashboard', smartEduStep: 1 }, '', '#dashboard');
+        historyStep = 2;
+        window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: historyStep }, '', '#dashboard');
+        return;
+      }
+      // Arrived/returned to Dashboard via sidebar, bottom nav, or link:
       // Replace this entry with a fresh exit base and push the guard sentinel on top
       // so pressing Back ALWAYS opens the exit confirmation modal instead of going to previous screens.
-      const baseStep = historyStep + 1;
+      const baseStep = Math.max(1, historyStep + 1);
       window.history.replaceState({ smartEduExitBase: true, route: 'dashboard', smartEduStep: baseStep }, '', '#dashboard');
       historyStep = baseStep + 1;
       window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: historyStep }, '', '#dashboard');
@@ -485,11 +580,11 @@ function syncRouteHistoryGuard(route) {
     }
 
     // Track step index on non-dashboard entries so exiting from any return-to-dashboard
-    // can cleanly step past all in-app history entries.
+    // jumps cleanly straight back to Home(step=0).
     if (Number.isFinite(Number(st?.smartEduStep))) {
       historyStep = Number(st.smartEduStep);
     } else {
-      historyStep += 1;
+      historyStep = Math.max(1, historyStep + 1);
       window.history.replaceState({ ...(st || {}), route, smartEduStep: historyStep }, '', `#${route}`);
     }
   } catch {
@@ -498,68 +593,69 @@ function syncRouteHistoryGuard(route) {
 }
 
 function setupDashboardBackExitGuard(initialRoute) {
-  if (!backGuardBound) {
-    backGuardBound = true;
-
-    window.addEventListener('popstate', async (event) => {
-      if (allowAppExit) return;
-      const state = getState();
-      if (!state.institution) return;
-
-      const currentRoute = getRouteFromHash();
-      const isBaseReached = Boolean(event.state?.smartEduExitBase);
-      if (currentRoute !== 'dashboard' || !isBaseReached) return;
-
-      // Close open mobile drawer before asking to exit
-      if (state.sidebarOpen) {
-        setState({ sidebarOpen: false });
-        try {
-          const guardStep = Number(event.state?.smartEduStep || 0) + 1;
-          window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: guardStep }, '', '#dashboard');
-        } catch { /* ignore */ }
-        return;
-      }
-
-      if (exitModalOpen) return;
-
-      const baseStep = Math.max(0, Number(event.state?.smartEduStep || 0));
-      const lang = state.prefs.language;
-      exitModalOpen = true;
-      const confirmed = await confirmDialog({
-        title: lang === 'bn' ? 'অ্যাপ থেকে বের হবেন?' : 'Exit Smart Edu?',
-        message: lang === 'bn'
-          ? 'আপনি কি নিশ্চিত যে স্মার্ট এডু থেকে বের হতে চান?'
-          : 'Are you sure you want to exit Smart Edu?',
-        confirmLabel: lang === 'bn' ? 'বের হন' : 'Exit',
-        cancelLabel: lang === 'bn' ? 'থাকুন' : 'Stay',
-        danger: true,
-      });
-      exitModalOpen = false;
-
-      if (confirmed) {
-        allowAppExit = true;
-        try {
-          window.close();
-        } catch { /* ignore */ }
-        // Jump straight back to the root entry and leave the app without re-visiting prior screens
-        const goBackSteps = baseStep;
-        if (goBackSteps > 0 && window.history.length > goBackSteps) {
-          window.history.go(-goBackSteps);
-          setTimeout(() => {
-            try { window.history.back(); } catch { /* ignore */ }
-          }, 40);
-        } else {
-          window.history.back();
-        }
-      } else {
-        try {
-          window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: baseStep + 1 }, '', '#dashboard');
-        } catch { /* ignore */ }
-      }
-    });
-  }
-
+  ensurePopstateListener();
   syncRouteHistoryGuard(initialRoute);
+}
+
+function ensurePopstateListener() {
+  if (backGuardBound) return;
+  backGuardBound = true;
+
+  window.addEventListener('popstate', async (event) => {
+    if (returningToHome) return;
+    const state = getState();
+    if (!state.institution) return;
+
+    // Landed back on Home root entry: render Home Page without trapping Back button
+    if (event.state?.smartEduHome) {
+      historyStep = 0;
+      if (!state.showHome) {
+        setState({ showHome: true, sidebarOpen: false, route: 'dashboard' });
+      }
+      return;
+    }
+
+    // On Home Page already: never trap the Back button
+    if (state.showHome) return;
+
+    const currentRoute = getRouteFromHash();
+    const isBaseReached = Boolean(event.state?.smartEduExitBase);
+    if (currentRoute !== 'dashboard' || !isBaseReached) return;
+
+    // Close open mobile drawer before asking to exit
+    if (state.sidebarOpen) {
+      setState({ sidebarOpen: false });
+      try {
+        const guardStep = Number(event.state?.smartEduStep || 1) + 1;
+        window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: guardStep }, '', '#dashboard');
+      } catch { /* ignore */ }
+      return;
+    }
+
+    if (exitModalOpen) return;
+
+    const baseStep = Math.max(1, Number(event.state?.smartEduStep || 1));
+    const lang = state.prefs.language;
+    exitModalOpen = true;
+    const confirmed = await confirmDialog({
+      title: lang === 'bn' ? 'অ্যাপ থেকে বের হবেন?' : 'Exit Management?',
+      message: lang === 'bn'
+        ? 'ম্যানেজমেন্ট থেকে বের হয়ে হোম পেইজে ফিরে যেতে চান? এরপর ব্যাক বাটন চাপলে অ্যাপ থেকে বের হয়ে যাবে।'
+        : 'Return to the Home Page? Pressing Back again on the Home Page will exit the app.',
+      confirmLabel: lang === 'bn' ? 'হোম পেইজে যান' : 'Go to Home',
+      cancelLabel: lang === 'bn' ? 'থাকুন' : 'Stay',
+      danger: true,
+    });
+    exitModalOpen = false;
+
+    if (confirmed) {
+      exitToHome(baseStep);
+    } else {
+      try {
+        window.history.pushState({ smartEduExitGuard: true, route: 'dashboard', smartEduStep: baseStep + 1 }, '', '#dashboard');
+      } catch { /* ignore */ }
+    }
+  });
 }
 
 async function bootstrap() {
@@ -585,7 +681,12 @@ async function bootstrap() {
       getCurrentAcademicYear(),
     ]);
 
-    const initialRoute = startRouter((nextRoute) => {
+    // Always open on the Home Page root entry first
+    stampHomeEntry();
+    ensurePopstateListener();
+
+    startRouter((nextRoute) => {
+      if (getState().showHome) return;
       setState({ route: nextRoute, sidebarOpen: false });
     });
 
@@ -593,12 +694,9 @@ async function bootstrap() {
       ready: true,
       institution,
       currentYear,
-      route: initialRoute,
+      route: 'dashboard',
+      showHome: true,
     });
-
-    if (institution) {
-      setupDashboardBackExitGuard(initialRoute);
-    }
 
     registerServiceWorker();
   } catch (err) {
