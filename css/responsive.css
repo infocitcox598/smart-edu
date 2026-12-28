@@ -404,6 +404,44 @@
     width: 84px;
   }
 
+  .mk-matrix-actions {
+    width: 100%;
+  }
+
+  .mk-matrix-search {
+    flex: 1 1 160px;
+    width: auto;
+    min-height: 42px;
+    font-size: 16px;
+  }
+
+  .mk-matrix-actions .btn {
+    min-height: 42px;
+  }
+
+  .mk-matrix-wrap {
+    padding: 8px;
+  }
+
+  .mk-matrix-table .mk-m-roll {
+    width: 50px;
+    min-width: 50px;
+    max-width: 50px;
+  }
+
+  .mk-matrix-table .mk-m-name {
+    left: 50px;
+    min-width: 138px;
+    max-width: 165px;
+    padding: 8px 8px;
+  }
+
+  .mk-matrix-input {
+    height: 44px;
+    min-width: 78px;
+    font-size: 16px;
+  }
+
   .mk-seg-btn {
     min-height: 40px;
     min-width: 40px;

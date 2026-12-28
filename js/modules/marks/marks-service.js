@@ -828,3 +828,129 @@ export async function saveStudentMarksBatch({ exam, student, items, gradingSyste
 
   return { saved: toPut.length, deleted: toDelete.length };
 }
+
+/**
+ * Parses a single compact matrix cell string entered in Student-wise class matrix mode.
+ * Supports:
+ *   "" / whitespace            => empty (clears existing mark on save)
+ *   "A" / "a" / "abs" / "অনু"  => absent
+ *   "E" / "e" / "ex" / "অব্যা" => exempt
+ *   Bengali/English numbers    => present numeric mark
+ */
+export function parseMatrixCellInput(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return { status: 'present', directTotal: '', token: 'empty' };
+  const lower = text.toLowerCase();
+  if (lower === 'a' || lower === 'abs' || lower === 'absent' || lower === 'অনু' || lower === 'অনুপস্থিত') {
+    return { status: 'absent', directTotal: '', token: 'absent' };
+  }
+  if (lower === 'e' || lower === 'ex' || lower === 'exempt' || lower === 'অব্যা' || lower === 'অব্যাহতি') {
+    return { status: 'exempt', directTotal: '', token: 'exempt' };
+  }
+  return { status: 'present', directTotal: text, token: 'mark' };
+}
+
+/**
+ * Formats an existing IndexedDB mark record into the compact matrix cell value.
+ */
+export function formatMatrixCellValue(record) {
+  if (!record) return '';
+  if (record.status === 'absent') return 'A';
+  if (record.status === 'exempt') return 'E';
+  if (record.total !== null && record.total !== undefined) return String(record.total);
+  return '';
+}
+
+/**
+ * Evaluates a single compact cell value for the class-wide matrix table.
+ * Evaluates directly against fullMarks/passMarks even if the examSubject has component splits,
+ * so teachers can type one total score per cell without range errors.
+ */
+export function evaluateMatrixCell({ rawValue, examSubject, gradingSystem = null }) {
+  const parsed = parseMatrixCellInput(rawValue);
+  const flatSubject = examSubject
+    ? { ...examSubject, writtenFull: null, mcqFull: null, practicalFull: null }
+    : examSubject;
+  const evaluation = evaluateMarkEntry({
+    status: parsed.status,
+    directTotal: parsed.directTotal,
+    examSubject: flatSubject,
+    gradingSystem,
+  });
+  return { parsed, evaluation };
+}
+
+/**
+ * Atomically saves only the modified cells of a class-wide student × subject matrix.
+ * Leaving untouched cells alone preserves any existing Written/MCQ/Practical breakdowns.
+ */
+export async function saveClassMatrixMarksBatch({ exam, cells, gradingSystem }) {
+  if (!exam) {
+    throw makeErr('REQUIRED', 'পরীক্ষা নির্বাচন করুন।', 'Select an exam.');
+  }
+  if (exam.status === 'locked') {
+    throw makeErr('LOCKED', 'লক করা পরীক্ষায় নম্বর পরিবর্তন করা যাবে না।', 'Cannot modify marks for a locked exam.');
+  }
+
+  const toPut = [];
+  const toDelete = [];
+  const invalidLabels = [];
+  const now = new Date().toISOString();
+
+  for (const cell of cells) {
+    if (!cell || !cell.dirty) continue;
+    const { student, examSubject, existingRecord, rawValue } = cell;
+    const { evaluation } = evaluateMatrixCell({ rawValue, examSubject, gradingSystem });
+
+    if (!evaluation.valid) {
+      invalidLabels.push(`${student?.roll || '?'} (${examSubject?.subjectName || '?'})`);
+      continue;
+    }
+
+    if (evaluation.isEmpty) {
+      if (existingRecord) toDelete.push(existingRecord.id);
+      continue;
+    }
+
+    toPut.push(
+      buildRecordObject({
+        existingRecord: existingRecord || null,
+        exam,
+        examSubject,
+        student,
+        evaluation,
+        gradingSystemId: gradingSystem?.id || exam.gradingSystemId || STANDARD_GRADING_ID,
+        now,
+      }),
+    );
+  }
+
+  if (invalidLabels.length > 0) {
+    const sample = invalidLabels.slice(0, 5).join(', ');
+    const suffix = invalidLabels.length > 5 ? '...' : '';
+    throw makeErr(
+      'INVALID_MARKS',
+      `ভুল নম্বর পাওয়া গেছে: ${sample}${suffix}। আগে সংশোধন করুন।`,
+      `Invalid marks found in: ${sample}${suffix}. Fix them before saving.`,
+    );
+  }
+
+  if (toPut.length === 0 && toDelete.length === 0) {
+    return { saved: 0, deleted: 0 };
+  }
+
+  await db.runTransaction('marks', 'readwrite', async (tx) => {
+    const store = tx.objectStore('marks');
+    for (const rec of toPut) store.put(rec);
+    for (const delId of toDelete) store.delete(delId);
+  });
+
+  await logActivity(
+    ACTIVITY_TYPES.MARKS_UPDATED,
+    `Saved ${toPut.length} matrix mark(s)${toDelete.length ? ` (cleared ${toDelete.length})` : ''} in "${exam.nameEn || exam.nameBn}".`,
+    { entity: 'marks', examId: exam.id, mode: 'matrix', saved: toPut.length, deleted: toDelete.length },
+  );
+
+  return { saved: toPut.length, deleted: toDelete.length };
+}
+

@@ -33,7 +33,9 @@ import {
   addQuickStudent,
   addBulkQuickStudents,
   saveSubjectMarksBatch,
-  saveStudentMarksBatch,
+  formatMatrixCellValue,
+  evaluateMatrixCell,
+  saveClassMatrixMarksBatch,
 } from './marks-service.js';
 
 let entryMode = 'subject'; // 'subject' | 'student'
@@ -206,14 +208,101 @@ function buildExistingMarkMapForStudent(ws, exam, student) {
   return map;
 }
 
+function matrixKey(studentId, examSubjectId) {
+  return `${studentId}::${examSubjectId}`;
+}
+
+function buildExistingMarkMapForMatrix(ws, exam, students, examSubjects) {
+  const map = new Map();
+  if (!ws || !exam) return map;
+  const studentSet = new Set(students.map((s) => s.id));
+  const esubById = new Map(examSubjects.map((m) => [m.id, m]));
+  const esubBySubjectId = new Map();
+  for (const m of examSubjects) {
+    if (m.subjectId && !esubBySubjectId.has(m.subjectId)) {
+      esubBySubjectId.set(m.subjectId, m);
+    }
+  }
+  for (const rec of ws.marks) {
+    if (rec.examId !== exam.id || !studentSet.has(rec.studentId)) continue;
+    const matched = (rec.examSubjectId && esubById.get(rec.examSubjectId))
+      || (!rec.examSubjectId && rec.subjectId ? esubBySubjectId.get(rec.subjectId) : null);
+    if (matched) {
+      map.set(matrixKey(rec.studentId, matched.id), rec);
+    }
+  }
+  return map;
+}
+
+function initMatrixDrafts(students, examSubjects, existingMap) {
+  clearDirtyState();
+  for (const stu of students) {
+    for (const esub of examSubjects) {
+      const k = matrixKey(stu.id, esub.id);
+      const val = formatMatrixCellValue(existingMap.get(k));
+      draftByKey.set(k, val);
+      baselineByKey.set(k, val);
+    }
+  }
+}
+
+function markMatrixCellDirty(key) {
+  const curr = String(draftByKey.get(key) ?? '').trim();
+  const base = String(baselineByKey.get(key) ?? '').trim();
+  if (curr !== base) dirtyKeys.add(key);
+  else dirtyKeys.delete(key);
+}
+
+function buildComponentTooltip(rec, lang) {
+  if (!rec || rec.status !== 'present') return '';
+  const parts = [];
+  if (rec.written !== null && rec.written !== undefined) parts.push(`${L(lang, 'লিখিত', 'W')}: ${rec.written}`);
+  if (rec.mcq !== null && rec.mcq !== undefined) parts.push(`MCQ: ${rec.mcq}`);
+  if (rec.practical !== null && rec.practical !== undefined) parts.push(`${L(lang, 'ব্যবহারিক', 'P')}: ${rec.practical}`);
+  return parts.join(', ');
+}
+
+function matrixStatusText(status, lang) {
+  if (status === 'pass') return L(lang, 'পাস', 'Pass');
+  if (status === 'fail') return L(lang, 'ফেল', 'Fail');
+  if (status === 'absent') return L(lang, 'অনু.', 'Abs.');
+  return L(lang, 'বাকি', '—');
+}
+
+function getMatrixProgressStats(students, examSubjects, gradingSystem) {
+  const totalCells = students.length * examSubjects.length;
+  let filledCells = 0;
+  let invalidCells = 0;
+  for (const stu of students) {
+    for (const esub of examSubjects) {
+      const k = matrixKey(stu.id, esub.id);
+      const rawValue = draftByKey.get(k) ?? '';
+      const { evaluation } = evaluateMatrixCell({ rawValue, examSubject: esub, gradingSystem });
+      if (!evaluation.valid) invalidCells += 1;
+      else if (!evaluation.isEmpty) filledCells += 1;
+    }
+  }
+  return { totalCells, filledCells, invalidCells };
+}
+
+function computeMatrixRowSummary(stu, examSubjects, gradingSystem) {
+  const items = examSubjects.map((esub) => {
+    const rawValue = draftByKey.get(matrixKey(stu.id, esub.id)) ?? '';
+    const { evaluation } = evaluateMatrixCell({ rawValue, examSubject: esub, gradingSystem });
+    return { examSubject: esub, evaluation };
+  });
+  return computeStudentSummary(items);
+}
+
 async function confirmDiscardIfDirty(lang) {
   if (dirtyKeys.size === 0) return true;
+  const isMatrix = entryMode === 'student';
   return confirmDialog({
     title: L(lang, 'অসংরক্ষিত পরিবর্তন বাতিল করবেন?', 'Discard unsaved changes?'),
     message: L(
       lang,
-      `আপনার ${dirtyKeys.size}টি সারির নম্বর এখনো সংরক্ষণ করা হয়নি। পরিবর্তন করলে এগুলো হারিয়ে যাবে।`,
-      `You have ${dirtyKeys.size} unsaved row(s). Switching now will discard them.`,
+      `আপনার ${dirtyKeys.size}টি ${isMatrix ? 'সেলের' : 'সারির'} নম্বর এখনো সংরক্ষণ করা হয়নি। পরিবর্তন করলে এগুলো হারিয়ে যাবে।`,
+      `You have ${dirtyKeys.size} unsaved ${isMatrix ? 'cell(s)' : 'row(s)'}. Switching now will discard them.`,
     ),
     confirmLabel: L(lang, 'বাতিল করে এগিয়ে যান', 'Discard & Continue'),
     cancelLabel: L(lang, 'ফিরে যান', 'Stay Here'),
@@ -228,34 +317,6 @@ function initSubjectDrafts(students, existingMap) {
     draftByKey.set(stu.id, draft);
     baselineByKey.set(stu.id, serializeDraft(draft));
   }
-}
-
-function initStudentDrafts(examSubjects, existingMap) {
-  clearDirtyState();
-  for (const esub of examSubjects) {
-    const existing = existingMap.get(esub.id) || (esub.subjectId ? existingMap.get(esub.subjectId) : null);
-    const draft = draftFromRecord(existing);
-    draftByKey.set(esub.id, draft);
-    baselineByKey.set(esub.id, serializeDraft(draft));
-  }
-}
-
-function getInvalidCountForCurrent(examSubjectsOrSubject, studentsOrStudent, gradingSystem) {
-  let invalid = 0;
-  if (entryMode === 'subject' && examSubjectsOrSubject && Array.isArray(studentsOrStudent)) {
-    for (const stu of studentsOrStudent) {
-      const d = draftByKey.get(stu.id) || draftFromRecord(null);
-      const ev = evaluateMarkEntry({ ...d, examSubject: examSubjectsOrSubject, gradingSystem });
-      if (!ev.valid) invalid += 1;
-    }
-  } else if (entryMode === 'student' && Array.isArray(examSubjectsOrSubject)) {
-    for (const esub of examSubjectsOrSubject) {
-      const d = draftByKey.get(esub.id) || draftFromRecord(null);
-      const ev = evaluateMarkEntry({ ...d, examSubject: esub, gradingSystem });
-      if (!ev.valid) invalid += 1;
-    }
-  }
-  return invalid;
 }
 
 function renderKpiStripHtml(stats, lang, numFmt) {
@@ -316,6 +377,10 @@ function renderStickySaveBar(container, lang, numFmt, invalidCount, isLocked) {
     return;
   }
 
+  const isMatrix = entryMode === 'student';
+  const unitBn = isMatrix ? 'টি সেল' : 'টি সারি';
+  const unitEn = isMatrix ? 'cell(s)' : 'row(s)';
+
   bar.hidden = false;
   bar.classList.toggle('has-error', invalidCount > 0);
   bar.innerHTML = `
@@ -323,8 +388,8 @@ function renderStickySaveBar(container, lang, numFmt, invalidCount, isLocked) {
       <span class="mk-dirty-dot ${invalidCount > 0 ? 'is-error' : ''}"></span>
       <span>
         ${invalidCount > 0
-          ? escapeHtml(L(lang, `${formatNumber(invalidCount, numFmt)}টি সারিতে ভুল নম্বর আছে — সংরক্ষণের আগে ঠিক করুন`, `${formatNumber(invalidCount, numFmt)} invalid row(s) — fix before saving`))
-          : escapeHtml(L(lang, `অসংরক্ষিত পরিবর্তন: ${formatNumber(dirtyKeys.size, numFmt)}টি সারি`, `Unsaved changes: ${formatNumber(dirtyKeys.size, numFmt)} row(s)`))
+          ? escapeHtml(L(lang, `${formatNumber(invalidCount, numFmt)}${unitBn}এ ভুল নম্বর আছে — সংরক্ষণের আগে ঠিক করুন`, `${formatNumber(invalidCount, numFmt)} invalid ${unitEn} — fix before saving`))
+          : escapeHtml(L(lang, `অসংরক্ষিত পরিবর্তন: ${formatNumber(dirtyKeys.size, numFmt)}${unitBn}`, `Unsaved changes: ${formatNumber(dirtyKeys.size, numFmt)} ${unitEn}`))
         }
       </span>
     </div>
@@ -345,6 +410,11 @@ function renderStickySaveBar(container, lang, numFmt, invalidCount, isLocked) {
   bar.querySelector('#mk-save-btn')?.addEventListener('click', () => {
     handleSaveCurrent(container);
   });
+
+  const inlineSaveBtn = container.querySelector('#mk-matrix-save-btn');
+  if (inlineSaveBtn) {
+    inlineSaveBtn.disabled = isLocked || isSaving || dirtyKeys.size === 0 || invalidCount > 0;
+  }
 }
 
 async function handleSaveCurrent(container) {
@@ -359,7 +429,9 @@ async function handleSaveCurrent(container) {
 
   isSaving = true;
   const saveBtn = container.querySelector('#mk-save-btn');
+  const inlineSaveBtn = container.querySelector('#mk-matrix-save-btn');
   if (saveBtn) saveBtn.disabled = true;
+  if (inlineSaveBtn) inlineSaveBtn.disabled = true;
 
   try {
     if (entryMode === 'subject') {
@@ -381,19 +453,26 @@ async function handleSaveCurrent(container) {
       );
     } else {
       const students = getFilteredStudents(cachedWs, exam);
-      const stu = students.find((s) => s.id === selectedStudentId);
-      const existingMap = buildExistingMarkMapForStudent(cachedWs, exam, stu);
-      const items = examSubjects.map((esub) => ({
-        examSubject: esub,
-        existingRecord: existingMap.get(esub.id) || (esub.subjectId ? existingMap.get(esub.subjectId) : null),
-        ...(draftByKey.get(esub.id) || draftFromRecord(null)),
-      }));
-      const res = await saveStudentMarksBatch({ exam, student: stu, items, gradingSystem });
+      const existingMap = buildExistingMarkMapForMatrix(cachedWs, exam, students, examSubjects);
+      const cells = [];
+      for (const stu of students) {
+        for (const esub of examSubjects) {
+          const k = matrixKey(stu.id, esub.id);
+          cells.push({
+            student: stu,
+            examSubject: esub,
+            existingRecord: existingMap.get(k) || null,
+            rawValue: draftByKey.get(k) ?? '',
+            dirty: dirtyKeys.has(k),
+          });
+        }
+      }
+      const res = await saveClassMatrixMarksBatch({ exam, cells, gradingSystem });
       showToast(
         L(
           lang,
-          `${res.saved}টি বিষয়ের নম্বর সংরক্ষণ হয়েছে।`,
-          `Saved marks for ${res.saved} subject(s).`,
+          `${res.saved}টি নম্বর সফলভাবে সংরক্ষণ হয়েছে${res.deleted ? ` (${res.deleted}টি মুছে ফেলা হয়েছে)` : ''}।`,
+          `Saved ${res.saved} mark(s)${res.deleted ? ` (${res.deleted} cleared)` : ''}.`,
         ),
         'success',
       );
@@ -405,6 +484,7 @@ async function handleSaveCurrent(container) {
     isSaving = false;
     showToast(getErrText(err, lang), 'danger');
     if (saveBtn) saveBtn.disabled = false;
+    if (inlineSaveBtn) inlineSaveBtn.disabled = dirtyKeys.size === 0;
   }
 }
 
@@ -925,22 +1005,85 @@ function renderSubjectGrid(container, ws, exam, examSubject, students, gradingSy
   renderStickySaveBar(container, lang, numFmt, stats.invalidCount, isLocked);
 }
 
-function renderStudentSheet(container, ws, exam, examSubjects, student, gradingSystem) {
+function attachMatrixKeyboardNav(tableEl) {
+  tableEl?.addEventListener('keydown', (e) => {
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement) || !input.classList.contains('mk-matrix-input')) return;
+
+    const rowIdx = Number(input.getAttribute('data-row-idx'));
+    const colIdx = Number(input.getAttribute('data-col-idx'));
+    let nextRow = rowIdx;
+    let nextCol = colIdx;
+
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      nextRow += 1;
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      nextRow -= 1;
+    } else if (e.key === 'ArrowRight') {
+      const allSelected = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+      if (!allSelected && input.selectionEnd !== input.value.length) return;
+      e.preventDefault();
+      nextCol += 1;
+    } else if (e.key === 'ArrowLeft') {
+      const allSelected = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+      if (!allSelected && input.selectionStart !== 0) return;
+      e.preventDefault();
+      nextCol -= 1;
+    } else {
+      return;
+    }
+
+    const target = tableEl.querySelector(`.mk-matrix-input[data-row-idx="${nextRow}"][data-col-idx="${nextCol}"]:not(:disabled)`);
+    if (target) {
+      target.focus();
+      target.select();
+    }
+  });
+}
+
+function updateMatrixStatsAndBar(container, students, examSubjects, gradingSystem, lang, numFmt, isLocked) {
+  const { totalCells, filledCells, invalidCells } = getMatrixProgressStats(students, examSubjects, gradingSystem);
+  const progressEl = container.querySelector('#mk-matrix-progress');
+  if (progressEl) {
+    progressEl.textContent = L(
+      lang,
+      `${formatNumber(students.length, numFmt)} জন শিক্ষার্থী · ${formatNumber(examSubjects.length, numFmt)}টি বিষয় · ${formatNumber(filledCells, numFmt)}/${formatNumber(totalCells, numFmt)} এন্ট্রি`,
+      `${formatNumber(students.length, numFmt)} students · ${formatNumber(examSubjects.length, numFmt)} subjects · ${formatNumber(filledCells, numFmt)}/${formatNumber(totalCells, numFmt)} entered`,
+    );
+  }
+  const errBanner = container.querySelector('#mk-matrix-err-banner');
+  if (errBanner) {
+    errBanner.hidden = invalidCells === 0;
+    errBanner.textContent = L(
+      lang,
+      `${formatNumber(invalidCells, numFmt)}টি ঘরে ভুল নম্বর আছে — লাল ঘরগুলো সংশোধন করুন।`,
+      `${formatNumber(invalidCells, numFmt)} invalid cell(s) — fix highlighted cells before saving.`,
+    );
+  }
+  renderStickySaveBar(container, lang, numFmt, invalidCells, isLocked);
+}
+
+function renderClassMatrixSheet(container, ws, exam, examSubjects, students, gradingSystem) {
   const state = getState();
   const lang = state.prefs.language;
   const numFmt = state.prefs.numberFormat;
   const isLocked = exam.status === 'locked';
 
+  const kpiHost = container.querySelector('#mk-kpi-host');
+  if (kpiHost) kpiHost.innerHTML = '';
+
   const bodyHost = container.querySelector('#mk-grid-host');
   if (!bodyHost) return;
 
-  if (!student) {
+  if (students.length === 0) {
     bodyHost.innerHTML = `
       <div class="card">
         <div class="empty-state">
           <div class="empty-state-icon">${icon('users')}</div>
-          <div class="empty-state-title">${escapeHtml(L(lang, 'কোনো শিক্ষার্থী পাওয়া যায়নি', 'No students available'))}</div>
-          <div class="empty-state-desc">${escapeHtml(L(lang, 'শিক্ষার্থীভিত্তিক নম্বর এন্ট্রি করতে প্রথমে অন্তত একজন শিক্ষার্থী যোগ করুন।', 'Add at least one student to enter marks across all subjects.'))}</div>
+          <div class="empty-state-title">${escapeHtml(L(lang, 'নির্বাচিত শ্রেণিতে কোনো শিক্ষার্থী নেই', 'No students found in this class'))}</div>
+          <div class="empty-state-desc">${escapeHtml(L(lang, 'এই শ্রেণির সকল শিক্ষার্থীর তালিকা ও নম্বর এন্ট্রি করতে প্রথমে শিক্ষার্থী যোগ করুন অথবা অন্য শ্রেণি নির্বাচন করুন।', 'Add students to this class or choose another class to start entering marks.'))}</div>
           <button type="button" class="btn btn-primary" id="mk-empty-add-stu">+ ${escapeHtml(L(lang, 'শিক্ষার্থী যোগ করুন', 'Add Students'))}</button>
         </div>
       </div>
@@ -950,152 +1093,205 @@ function renderStudentSheet(container, ws, exam, examSubjects, student, gradingS
     return;
   }
 
-  const items = examSubjects.map((esub) => {
-    const draft = draftByKey.get(esub.id) || draftFromRecord(null);
-    const ev = evaluateMarkEntry({ ...draft, examSubject: esub, gradingSystem });
-    return { examSubject: esub, draft, evaluation: ev };
-  });
-  const summary = computeStudentSummary(items);
-  const invalidCount = items.filter((i) => !i.evaluation.valid).length;
-
-  const kpiHost = container.querySelector('#mk-kpi-host');
-  if (kpiHost) kpiHost.innerHTML = '';
+  const existingMap = buildExistingMarkMapForMatrix(ws, exam, students, examSubjects);
+  const q = searchQuery.trim().toLowerCase();
+  const visibleStudents = students.filter((stu) => matchesSearch(stu, q));
+  const { totalCells, filledCells, invalidCells } = getMatrixProgressStats(students, examSubjects, gradingSystem);
+  const effectiveClassId = exam.classId || filterClassId;
+  const activeClassObj = effectiveClassId ? ws.classes.find((c) => c.id === effectiveClassId) : null;
+  const activeClassLabel = activeClassObj ? displayEntityName(activeClassObj, lang) : L(lang, 'সকল শ্রেণি', 'All Classes');
+  const activeSectionObj = filterSectionId ? ws.sections.find((s) => s.id === filterSectionId) : null;
 
   bodyHost.innerHTML = `
     <div class="card mk-grid-card">
-      <div class="mk-student-banner">
-        <div>
-          <div class="mk-banner-kicker">${escapeHtml(L(lang, 'রোল', 'Roll'))} ${escapeHtml(formatNumber(student.roll, numFmt).replace(/,/g, ''))}</div>
-          <div class="mk-banner-title">${escapeHtml(displayEntityName(student, lang))}</div>
+      <div class="mk-matrix-head">
+        <div class="mk-matrix-title-group">
+          <div class="mk-matrix-title">${escapeHtml(activeClassLabel)}${activeSectionObj ? ` · ${escapeHtml(displayEntityName(activeSectionObj, lang))}` : ''}</div>
+          <div class="mk-matrix-progress tabular-nums" id="mk-matrix-progress">
+            ${escapeHtml(L(
+              lang,
+              `${formatNumber(students.length, numFmt)} জন শিক্ষার্থী · ${formatNumber(examSubjects.length, numFmt)}টি বিষয় · ${formatNumber(filledCells, numFmt)}/${formatNumber(totalCells, numFmt)} এন্ট্রি`,
+              `${formatNumber(students.length, numFmt)} students · ${formatNumber(examSubjects.length, numFmt)} subjects · ${formatNumber(filledCells, numFmt)}/${formatNumber(totalCells, numFmt)} entered`,
+            ))}
+          </div>
         </div>
-        <div class="mk-banner-badge">${escapeHtml(displayEntityName(gradingSystem, lang))}</div>
+        <div class="mk-matrix-actions no-print">
+          <input id="mk-matrix-search" class="form-input mk-search-input mk-matrix-search" type="search" value="${escapeHtml(searchQuery)}" placeholder="${escapeHtml(L(lang, 'রোল বা নাম খুঁজুন...', 'Search roll or name...'))}" />
+          <button type="button" class="btn btn-primary btn-sm" id="mk-matrix-save-btn" ${isLocked || isSaving || dirtyKeys.size === 0 || invalidCells > 0 ? 'disabled' : ''}>
+            ${icon('check', 'icon-sm')}
+            ${escapeHtml(L(lang, 'সংরক্ষণ করুন', 'Save Marks'))}
+          </button>
+        </div>
       </div>
 
-      <div class="table-wrap mk-table-wrap">
-        <table class="data-table mk-table" id="mk-student-table">
-          <thead>
-            <tr>
-              <th>${escapeHtml(L(lang, 'বিষয়', 'Subject'))}</th>
-              <th class="col-num">${escapeHtml(L(lang, 'পূর্ণমান / পাস', 'Full / Pass'))}</th>
-              <th class="col-num">${escapeHtml(L(lang, 'লিখিত / প্রাপ্ত', 'Written / Marks'))}</th>
-              <th class="col-num">MCQ</th>
-              <th class="col-num">${escapeHtml(L(lang, 'ব্যবহারিক', 'Practical'))}</th>
-              <th class="no-print col-center">${escapeHtml(L(lang, 'অবস্থা', 'Status'))}</th>
-              <th class="col-num">${escapeHtml(L(lang, 'মোট', 'Total'))}</th>
-              <th class="col-center">${escapeHtml(L(lang, 'গ্রেড', 'Grade'))}</th>
-              <th class="col-num">GP</th>
-              <th class="col-center">${escapeHtml(L(lang, 'ফলাফল', 'Result'))}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${items.map(({ examSubject: esub, draft, evaluation: ev }) => {
-              const useComp = hasComponentMarks(esub);
-              const wMax = Number(esub.writtenFull) || 0;
-              const mMax = Number(esub.mcqFull) || 0;
-              const pMax = Number(esub.practicalFull) || 0;
-              const isHifzNo = String(esub.hifz || '').toUpperCase() === 'NO';
-              return `
-                <tr
-                  data-row-key="${escapeHtml(esub.id)}"
-                  class="${dirtyKeys.has(esub.id) ? 'is-dirty' : ''} ${!ev.valid ? 'is-invalid-row' : ''} ${ev.status === 'absent' ? 'is-absent-row' : ''} ${ev.status === 'exempt' ? 'is-exempt-row' : ''}"
-                >
-                  <td class="mk-name-cell">
-                    <div class="mk-student-name">
-                      ${escapeHtml(esub.subjectName)}
-                      ${isHifzNo ? `<span class="mk-pill is-exempt" style="margin-left:6px;">${escapeHtml(L(lang, 'হিফজ বাদ', 'Hifz Excl.'))}</span>` : ''}
-                    </div>
-                    <div class="mk-row-error" data-cell="err" ${ev.errors.length ? '' : 'hidden'}>${escapeHtml(ev.errors[0] || '')}</div>
-                  </td>
-                  <td class="col-num tabular-nums">${escapeHtml(formatNumber(esub.fullMarks, numFmt))} / ${escapeHtml(formatNumber(esub.passMarks, numFmt))}</td>
-                  ${useComp ? `
-                    <td class="col-num">
-                      ${wMax > 0
-                        ? `<input type="text" inputmode="decimal" class="form-input mk-num-input ${ev.fieldErrors.written ? 'is-invalid' : ''}" data-row-key="${escapeHtml(esub.id)}" data-field="written" value="${escapeHtml(draft.written ?? '')}" placeholder="0–${wMax}" ${isLocked || draft.status !== 'present' ? 'disabled' : ''} />`
-                        : '<span class="text-muted">—</span>'
-                      }
-                    </td>
-                    <td class="col-num">
-                      ${mMax > 0
-                        ? `<input type="text" inputmode="decimal" class="form-input mk-num-input ${ev.fieldErrors.mcq ? 'is-invalid' : ''}" data-row-key="${escapeHtml(esub.id)}" data-field="mcq" value="${escapeHtml(draft.mcq ?? '')}" placeholder="0–${mMax}" ${isLocked || draft.status !== 'present' ? 'disabled' : ''} />`
-                        : '<span class="text-muted">—</span>'
-                      }
-                    </td>
-                    <td class="col-num">
-                      ${pMax > 0
-                        ? `<input type="text" inputmode="decimal" class="form-input mk-num-input ${ev.fieldErrors.practical ? 'is-invalid' : ''}" data-row-key="${escapeHtml(esub.id)}" data-field="practical" value="${escapeHtml(draft.practical ?? '')}" placeholder="0–${pMax}" ${isLocked || draft.status !== 'present' ? 'disabled' : ''} />`
-                        : '<span class="text-muted">—</span>'
-                      }
-                    </td>
-                  ` : `
-                    <td class="col-num">
-                      <input type="text" inputmode="decimal" class="form-input mk-num-input ${ev.fieldErrors.directTotal ? 'is-invalid' : ''}" data-row-key="${escapeHtml(esub.id)}" data-field="directTotal" value="${escapeHtml(draft.directTotal ?? '')}" placeholder="0–${escapeHtml(String(esub.fullMarks))}" ${isLocked || draft.status !== 'present' ? 'disabled' : ''} />
-                    </td>
-                    <td class="col-num text-muted">—</td>
-                    <td class="col-num text-muted">—</td>
-                  `}
-                  <td class="no-print col-center">
-                    <div class="mk-status-seg">
-                      <button type="button" class="mk-seg-btn ${draft.status === 'present' ? 'is-active' : ''}" data-status-btn="present" data-row-key="${escapeHtml(esub.id)}" ${isLocked ? 'disabled' : ''}>${escapeHtml(L(lang, 'উপ', 'P'))}</button>
-                      <button type="button" class="mk-seg-btn is-abs ${draft.status === 'absent' ? 'is-active' : ''}" data-status-btn="absent" data-row-key="${escapeHtml(esub.id)}" ${isLocked ? 'disabled' : ''}>${escapeHtml(L(lang, 'অনু', 'A'))}</button>
-                      <button type="button" class="mk-seg-btn is-ex ${draft.status === 'exempt' ? 'is-active' : ''}" data-status-btn="exempt" data-row-key="${escapeHtml(esub.id)}" ${isLocked ? 'disabled' : ''}>${escapeHtml(L(lang, 'অব্যা', 'E'))}</button>
-                    </div>
-                  </td>
-                  <td class="col-num tabular-nums" data-cell="total"><strong>${ev.total !== null ? escapeHtml(formatNumber(ev.total, numFmt)) : '—'}</strong></td>
-                  <td class="col-center" data-cell="grade"><span class="mk-grade-badge ${gradeBadgeClass(ev)}">${escapeHtml(ev.grade)}</span></td>
-                  <td class="col-num tabular-nums" data-cell="gp">${ev.gp !== null ? escapeHtml(Number(ev.gp).toFixed(2)) : '—'}</td>
-                  <td class="col-center" data-cell="status">${statusPillHtml(ev, lang)}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
+      <div class="mk-matrix-hint-bar no-print">
+        <span>${escapeHtml(L(lang, 'বাংলা বা ইংরেজি সংখ্যা লিখুন · A/অনু = অনুপস্থিত · E/অব্যা = অব্যাহতি · ফাঁকা রাখলে নম্বর মুছে যাবে', 'Type Bengali or English digits · A = Absent · E = Exempt · Leave blank to clear'))}</span>
+        <span class="mk-kbd-hint">${escapeHtml(L(lang, 'Enter/↓↑ পরের শিক্ষার্থী · ←→ পরের বিষয় · Ctrl+S সেভ', 'Enter/↓↑ Next student · ←→ Next subject · Ctrl+S Save'))}</span>
       </div>
 
-      <div id="mk-student-summary">${renderStudentSummaryFooter(summary, lang, numFmt)}</div>
+      <div id="mk-matrix-err-banner" class="mk-matrix-err-banner no-print" ${invalidCells > 0 ? '' : 'hidden'}>
+        ${escapeHtml(L(
+          lang,
+          `${formatNumber(invalidCells, numFmt)}টি ঘরে ভুল নম্বর আছে — লাল ঘরগুলো সংশোধন করুন।`,
+          `${formatNumber(invalidCells, numFmt)} invalid cell(s) — fix highlighted cells before saving.`,
+        ))}
+      </div>
+
+      ${visibleStudents.length === 0 ? `
+        <div class="empty-state" style="padding: 36px 16px;">
+          <div class="empty-state-title">${escapeHtml(L(lang, 'এই খোঁজে কোনো শিক্ষার্থী নেই', 'No matching students found'))}</div>
+        </div>
+      ` : `
+        <div class="mk-matrix-wrap">
+          <table class="mk-matrix-table" id="mk-matrix-table">
+            <thead>
+              <tr>
+                <th class="mk-m-sticky mk-m-roll">${escapeHtml(L(lang, 'রোল', 'Roll'))}</th>
+                <th class="mk-m-sticky mk-m-name">${escapeHtml(L(lang, 'শিক্ষার্থীর নাম', 'Student Name'))}</th>
+                ${examSubjects.map((esub) => {
+                  const isHifzNo = String(esub.hifz || '').toUpperCase() === 'NO';
+                  return `
+                    <th class="mk-m-subj" title="${escapeHtml(`${esub.subjectName} (${L(lang, 'পূর্ণমান', 'Full')}: ${esub.fullMarks}, ${L(lang, 'পাস', 'Pass')}: ${esub.passMarks})`)}">
+                      <div class="mk-m-subj-name">${escapeHtml(esub.subjectName)}</div>
+                      <div class="mk-m-subj-max tabular-nums">(${escapeHtml(formatNumber(esub.fullMarks, numFmt))})${isHifzNo ? ` · ${escapeHtml(L(lang, 'বাদ', 'Excl'))}` : ''}</div>
+                    </th>
+                  `;
+                }).join('')}
+                <th class="mk-m-sum">${escapeHtml(L(lang, 'মোট', 'Total'))}</th>
+                <th class="mk-m-sum">GPA</th>
+                <th class="mk-m-status">${escapeHtml(L(lang, 'অবস্থা', 'Status'))}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${visibleStudents.map((stu, rIdx) => {
+                const rowSummary = computeMatrixRowSummary(stu, examSubjects, gradingSystem);
+                const statusClass = rowSummary.status === 'pass'
+                  ? 'is-pass'
+                  : rowSummary.status === 'fail'
+                    ? 'is-fail'
+                    : rowSummary.status === 'absent'
+                      ? 'is-absent'
+                      : 'is-pending';
+                const formattedRoll = formatNumber(stu.roll, numFmt).replace(/,/g, '');
+                return `
+                  <tr data-m-row="${escapeHtml(stu.id)}">
+                    <td class="mk-m-sticky mk-m-roll tabular-nums">${escapeHtml(formattedRoll.length === 1 && /^\d$/.test(String(stu.roll)) ? `${lang === 'bn' ? '০' : '0'}${formattedRoll}` : formattedRoll)}</td>
+                    <td class="mk-m-sticky mk-m-name" title="${escapeHtml(displayEntityName(stu, lang))}">${escapeHtml(displayEntityName(stu, lang))}</td>
+                    ${examSubjects.map((esub, cIdx) => {
+                      const k = matrixKey(stu.id, esub.id);
+                      const rawValue = draftByKey.get(k) ?? '';
+                      const { evaluation: ev } = evaluateMatrixCell({ rawValue, examSubject: esub, gradingSystem });
+                      const dirty = dirtyKeys.has(k);
+                      const existingRec = existingMap.get(k);
+                      const compTip = !dirty ? buildComponentTooltip(existingRec, lang) : '';
+                      const cellTip = !ev.valid
+                        ? (ev.errors[0] || '')
+                        : (compTip || `${L(lang, 'পূর্ণমান', 'Full')}: ${esub.fullMarks}`);
+                      const cellCls = [
+                        'mk-m-cell',
+                        dirty ? 'is-dirty' : '',
+                        !ev.valid ? 'is-invalid' : '',
+                        ev.valid && ev.status === 'absent' ? 'is-absent' : '',
+                        ev.valid && ev.status === 'exempt' ? 'is-exempt' : '',
+                        ev.valid && !ev.isEmpty && ev.status === 'present' && !ev.passed ? 'is-fail' : '',
+                      ].filter(Boolean).join(' ');
+                      return `
+                        <td class="${cellCls}" data-m-cell="${escapeHtml(k)}" title="${escapeHtml(cellTip)}">
+                          <input
+                            type="text"
+                            autocomplete="off"
+                            class="mk-matrix-input"
+                            data-m-key="${escapeHtml(k)}"
+                            data-row-id="${escapeHtml(stu.id)}"
+                            data-sub-id="${escapeHtml(esub.id)}"
+                            data-row-idx="${rIdx}"
+                            data-col-idx="${cIdx}"
+                            value="${escapeHtml(rawValue)}"
+                            ${isLocked ? 'disabled' : ''}
+                            aria-label="${escapeHtml(`${displayEntityName(stu, lang)} — ${esub.subjectName}`)}"
+                          />
+                        </td>
+                      `;
+                    }).join('')}
+                    <td class="mk-m-sum tabular-nums" data-m-total="${escapeHtml(stu.id)}">${rowSummary.countedSubjects > 0 ? escapeHtml(formatNumber(rowSummary.totalObtained, numFmt)) : '—'}</td>
+                    <td class="mk-m-sum tabular-nums" data-m-gpa="${escapeHtml(stu.id)}">${rowSummary.countedSubjects > 0 ? escapeHtml(Number(rowSummary.gpa).toFixed(2)) : '—'}</td>
+                    <td class="mk-m-status" data-m-status="${escapeHtml(stu.id)}"><span class="mk-pill ${statusClass}">${escapeHtml(matrixStatusText(rowSummary.status, lang))}</span></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
     </div>
   `;
 
-  const tableEl = bodyHost.querySelector('#mk-student-table');
-  attachKeyboardNav(tableEl);
+  bodyHost.querySelector('#mk-matrix-search')?.addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    renderClassMatrixSheet(container, ws, exam, examSubjects, students, gradingSystem);
+    const next = container.querySelector('#mk-matrix-search');
+    if (next) {
+      next.focus();
+      const len = next.value.length;
+      next.setSelectionRange(len, len);
+    }
+  });
 
-  tableEl?.querySelectorAll('.mk-num-input').forEach((inp) => {
+  bodyHost.querySelector('#mk-matrix-save-btn')?.addEventListener('click', () => {
+    handleSaveCurrent(container);
+  });
+
+  const tableEl = bodyHost.querySelector('#mk-matrix-table');
+  attachMatrixKeyboardNav(tableEl);
+
+  tableEl?.querySelectorAll('.mk-matrix-input').forEach((inp) => {
+    inp.addEventListener('focus', () => inp.select());
     inp.addEventListener('input', () => {
-      const rowKey = inp.getAttribute('data-row-key');
-      const field = inp.getAttribute('data-field');
-      const esub = examSubjects.find((m) => m.id === rowKey);
-      if (!esub) return;
-      const curr = draftByKey.get(rowKey) || draftFromRecord(null);
-      curr[field] = inp.value;
-      draftByKey.set(rowKey, curr);
-      markRowDirty(rowKey);
-      updateRowDomAndStats(container, rowKey, esub, gradingSystem, examSubjects, true);
-    });
-  });
+      const k = inp.getAttribute('data-m-key');
+      const stuId = inp.getAttribute('data-row-id');
+      const subId = inp.getAttribute('data-sub-id');
+      const stu = students.find((s) => s.id === stuId);
+      const esub = examSubjects.find((m) => m.id === subId);
+      if (!k || !stu || !esub) return;
 
-  tableEl?.querySelectorAll('[data-status-btn]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (isLocked) return;
-      const rowKey = btn.getAttribute('data-row-key');
-      const nextStatus = btn.getAttribute('data-status-btn');
-      const esub = examSubjects.find((m) => m.id === rowKey);
-      if (!esub) return;
-      const curr = draftByKey.get(rowKey) || draftFromRecord(null);
-      curr.status = nextStatus;
-      if (nextStatus !== 'present') {
-        curr.written = '';
-        curr.mcq = '';
-        curr.practical = '';
-        curr.directTotal = '';
-        const tr = tableEl.querySelector(`tr[data-row-key="${CSS.escape(rowKey)}"]`);
-        tr?.querySelectorAll('.mk-num-input').forEach((inp) => { inp.value = ''; });
+      const rawValue = inp.value;
+      draftByKey.set(k, rawValue);
+      markMatrixCellDirty(k);
+
+      const { evaluation: ev } = evaluateMatrixCell({ rawValue, examSubject: esub, gradingSystem });
+      const td = inp.closest('td');
+      if (td) {
+        const dirty = dirtyKeys.has(k);
+        td.classList.toggle('is-dirty', dirty);
+        td.classList.toggle('is-invalid', !ev.valid);
+        td.classList.toggle('is-absent', ev.valid && ev.status === 'absent');
+        td.classList.toggle('is-exempt', ev.valid && ev.status === 'exempt');
+        td.classList.toggle('is-fail', ev.valid && !ev.isEmpty && ev.status === 'present' && !ev.passed);
+        td.title = !ev.valid ? (ev.errors[0] || '') : `${L(lang, 'পূর্ণমান', 'Full')}: ${esub.fullMarks}`;
       }
-      draftByKey.set(rowKey, curr);
-      markRowDirty(rowKey);
-      updateRowDomAndStats(container, rowKey, esub, gradingSystem, examSubjects, true);
+
+      const rowSummary = computeMatrixRowSummary(stu, examSubjects, gradingSystem);
+      const totalEl = tableEl.querySelector(`[data-m-total="${CSS.escape(stu.id)}"]`);
+      const gpaEl = tableEl.querySelector(`[data-m-gpa="${CSS.escape(stu.id)}"]`);
+      const statusEl = tableEl.querySelector(`[data-m-status="${CSS.escape(stu.id)}"]`);
+      if (totalEl) totalEl.textContent = rowSummary.countedSubjects > 0 ? formatNumber(rowSummary.totalObtained, numFmt) : '—';
+      if (gpaEl) gpaEl.textContent = rowSummary.countedSubjects > 0 ? Number(rowSummary.gpa).toFixed(2) : '—';
+      if (statusEl) {
+        const statusClass = rowSummary.status === 'pass'
+          ? 'is-pass'
+          : rowSummary.status === 'fail'
+            ? 'is-fail'
+            : rowSummary.status === 'absent'
+              ? 'is-absent'
+              : 'is-pending';
+        statusEl.innerHTML = `<span class="mk-pill ${statusClass}">${escapeHtml(matrixStatusText(rowSummary.status, lang))}</span>`;
+      }
+
+      updateMatrixStatsAndBar(container, students, examSubjects, gradingSystem, lang, numFmt, isLocked);
     });
   });
 
-  renderStickySaveBar(container, lang, numFmt, invalidCount, isLocked);
+  renderStickySaveBar(container, lang, numFmt, invalidCells, isLocked);
 }
 
 export async function renderMarksEntryModule(container, { reloadDb = true, preserveDrafts = false } = {}) {
@@ -1121,13 +1317,12 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
   }
 
   const activeSubject = examSubjects.find((m) => m.id === selectedExamSubjectId) || null;
-  const activeStudent = students.find((s) => s.id === selectedStudentId) || null;
 
   if (!preserveDrafts) {
     if (entryMode === 'subject' && exam && activeSubject) {
       initSubjectDrafts(students, buildExistingMarkMapForSubject(ws, exam, activeSubject));
-    } else if (entryMode === 'student' && exam && activeStudent) {
-      initStudentDrafts(examSubjects, buildExistingMarkMapForStudent(ws, exam, activeStudent));
+    } else if (entryMode === 'student' && exam && examSubjects.length > 0) {
+      initMatrixDrafts(students, examSubjects, buildExistingMarkMapForMatrix(ws, exam, students, examSubjects));
     } else {
       clearDirtyState();
     }
@@ -1140,6 +1335,18 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
         baselineByKey.set(stu.id, serializeDraft(d));
       }
     }
+  } else if (entryMode === 'student' && exam && examSubjects.length > 0) {
+    const existingMap = buildExistingMarkMapForMatrix(ws, exam, students, examSubjects);
+    for (const stu of students) {
+      for (const esub of examSubjects) {
+        const k = matrixKey(stu.id, esub.id);
+        if (!draftByKey.has(k)) {
+          const val = formatMatrixCellValue(existingMap.get(k));
+          draftByKey.set(k, val);
+          baselineByKey.set(k, val);
+        }
+      }
+    }
   }
 
   const yearMap = new Map(ws.academicYears.map((y) => [y.id, y.name]));
@@ -1150,18 +1357,20 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
   });
 
   const isLocked = exam?.status === 'locked';
+  const activeClassId = exam?.classId || filterClassId;
+  const activeClassName = activeClassId ? (classMap.get(activeClassId) || '') : L(lang, 'সকল শ্রেণি', 'All Classes');
 
   container.innerHTML = `
     <div id="mk-workspace-root" class="stack-md">
       <div class="mk-print-header print-only">
         <h2>${escapeHtml(instName)}</h2>
-        <p>${escapeHtml(exam ? displayEntityName(exam, lang) : '')}${activeSubject && entryMode === 'subject' ? ` · ${escapeHtml(activeSubject.subjectName)}` : ''}</p>
+        <p>${escapeHtml(exam ? displayEntityName(exam, lang) : '')}${activeSubject && entryMode === 'subject' ? ` · ${escapeHtml(activeSubject.subjectName)}` : (activeClassName ? ` · ${escapeHtml(activeClassName)}` : '')}</p>
       </div>
 
       <div class="page-header no-print">
         <div class="page-header-text">
           <h1 class="page-title">${escapeHtml(L(lang, 'নম্বর এন্ট্রি', 'Marks Entry'))}</h1>
-          <p class="page-subtitle">${escapeHtml(L(lang, 'দ্রুত ও নির্ভুলভাবে বিষয়ভিত্তিক বা শিক্ষার্থীভিত্তিক নম্বর সংরক্ষণ করুন। বাংলা ও ইংরেজি উভয় সংখ্যা এবং প্রতিটি পরীক্ষার নিজস্ব গ্রেডিং সিস্টেম সরাসরি কাজ করে।', 'Enter and validate marks rapidly by subject or student with Bengali/English digits and live per-exam grading.'))}</p>
+          <p class="page-subtitle">${escapeHtml(L(lang, 'দ্রুত ও নির্ভুলভাবে বিষয়ভিত্তিক অথবা শ্রেণি অনুযায়ী সকল শিক্ষার্থীর তালিকা আকারে নম্বর এন্ট্রি ও সংরক্ষণ করুন।', 'Enter and validate marks rapidly by subject or across an entire class matrix with Bengali/English digits.'))}</p>
         </div>
         <div class="page-actions">
           <button type="button" class="btn btn-outline" id="mk-add-stu-btn" ${!exam ? 'disabled' : ''}>
@@ -1222,25 +1431,11 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
                   }
                 </select>
               </div>
-            ` : `
-              <div class="form-field">
-                <label class="form-label" for="mk-student-sel">${escapeHtml(L(lang, 'শিক্ষার্থী নির্বাচন', 'Student'))}</label>
-                <select id="mk-student-sel" class="form-select" ${students.length === 0 ? 'disabled' : ''}>
-                  ${students.length === 0
-                    ? `<option value="">${escapeHtml(L(lang, 'কোনো শিক্ষার্থী নেই', 'No students'))}</option>`
-                    : students.map((s) => `
-                      <option value="${escapeHtml(s.id)}" ${s.id === selectedStudentId ? 'selected' : ''}>
-                        ${escapeHtml(formatNumber(s.roll, numFmt).replace(/,/g, ''))} — ${escapeHtml(displayEntityName(s, lang))}
-                      </option>
-                    `).join('')
-                  }
-                </select>
-              </div>
-            `}
+            ` : ''}
 
             ${!exam.classId && ws.classes.length > 0 ? `
               <div class="form-field">
-                <label class="form-label" for="mk-class-sel">${escapeHtml(L(lang, 'শ্রেণি ফিল্টার', 'Class Filter'))}</label>
+                <label class="form-label" for="mk-class-sel">${escapeHtml(entryMode === 'student' ? L(lang, 'শ্রেণি নির্বাচন', 'Select Class') : L(lang, 'শ্রেণি ফিল্টার', 'Class Filter'))}</label>
                 <select id="mk-class-sel" class="form-select">
                   <option value="">${escapeHtml(L(lang, '— সকল শ্রেণি —', '— All Classes —'))}</option>
                   ${ws.classes.map((c) => `
@@ -1268,6 +1463,12 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
               ${icon('award', 'icon-sm')}
               <strong>${escapeHtml(displayEntityName(gradingSystem, lang))}</strong>
             </span>
+            ${entryMode === 'student' ? `
+              <span class="mk-ctx-item">
+                ${icon('users', 'icon-sm')}
+                <strong>${escapeHtml(activeClassName)}</strong>
+              </span>
+            ` : ''}
             ${entryMode === 'subject' && activeSubject ? `
               <span class="mk-ctx-item tabular-nums">
                 ${escapeHtml(L(lang, 'পূর্ণমান:', 'Full:'))} <strong>${escapeHtml(formatNumber(activeSubject.fullMarks, numFmt))}</strong>
@@ -1327,6 +1528,7 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
       if (!(await confirmDiscardIfDirty(lang))) return;
       entryMode = next;
       statusFilter = 'all';
+      searchQuery = '';
       renderMarksEntryModule(container, { reloadDb: false });
     });
   });
@@ -1351,15 +1553,6 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
       return;
     }
     selectedExamSubjectId = e.target.value;
-    renderMarksEntryModule(container, { reloadDb: false });
-  });
-
-  container.querySelector('#mk-student-sel')?.addEventListener('change', async (e) => {
-    if (!(await confirmDiscardIfDirty(lang))) {
-      e.target.value = selectedStudentId;
-      return;
-    }
-    selectedStudentId = e.target.value;
     renderMarksEntryModule(container, { reloadDb: false });
   });
 
@@ -1388,7 +1581,7 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
     if (entryMode === 'subject' && activeSubject) {
       renderSubjectGrid(container, ws, exam, activeSubject, students, gradingSystem);
     } else if (entryMode === 'student') {
-      renderStudentSheet(container, ws, exam, examSubjects, activeStudent, gradingSystem);
+      renderClassMatrixSheet(container, ws, exam, examSubjects, students, gradingSystem);
     }
   }
 }
