@@ -162,17 +162,25 @@ test('parseQuickStudentLines parses Bengali/English rolls with varied separators
   assert.equal(buildMarkRecordId('ex1', 'st1', 'es1'), 'mk_ex1_st1_es1');
 });
 
-test('matrix cell helpers handle Bengali/English marks, A/অনু absent, E/অব্যা exempt, and component subjects', () => {
+test('matrix cell helpers handle Bengali/English marks, Ab/A/অনু. absent, No/নাই/E/অব্যা exempt, and component subjects', () => {
   assert.deepEqual(parseMatrixCellInput(''), { status: 'present', directTotal: '', token: 'empty' });
   assert.deepEqual(parseMatrixCellInput('a'), { status: 'absent', directTotal: '', token: 'absent' });
+  assert.deepEqual(parseMatrixCellInput('Ab'), { status: 'absent', directTotal: '', token: 'absent' });
+  assert.deepEqual(parseMatrixCellInput('AB'), { status: 'absent', directTotal: '', token: 'absent' });
   assert.deepEqual(parseMatrixCellInput('অনু'), { status: 'absent', directTotal: '', token: 'absent' });
+  assert.deepEqual(parseMatrixCellInput('অনু.'), { status: 'absent', directTotal: '', token: 'absent' });
+  assert.deepEqual(parseMatrixCellInput('No'), { status: 'exempt', directTotal: '', token: 'exempt' });
+  assert.deepEqual(parseMatrixCellInput('no'), { status: 'exempt', directTotal: '', token: 'exempt' });
+  assert.deepEqual(parseMatrixCellInput('NO'), { status: 'exempt', directTotal: '', token: 'exempt' });
+  assert.deepEqual(parseMatrixCellInput('নাই'), { status: 'exempt', directTotal: '', token: 'exempt' });
+  assert.deepEqual(parseMatrixCellInput('না'), { status: 'exempt', directTotal: '', token: 'exempt' });
   assert.deepEqual(parseMatrixCellInput('E'), { status: 'exempt', directTotal: '', token: 'exempt' });
   assert.deepEqual(parseMatrixCellInput('অব্যা'), { status: 'exempt', directTotal: '', token: 'exempt' });
   assert.deepEqual(parseMatrixCellInput('৮২'), { status: 'present', directTotal: '৮২', token: 'mark' });
 
   assert.equal(formatMatrixCellValue(null), '');
-  assert.equal(formatMatrixCellValue({ status: 'absent', total: 0 }), 'A');
-  assert.equal(formatMatrixCellValue({ status: 'exempt', total: null }), 'E');
+  assert.equal(formatMatrixCellValue({ status: 'absent', total: 0 }), 'Ab');
+  assert.equal(formatMatrixCellValue({ status: 'exempt', total: null }), 'No');
   assert.equal(formatMatrixCellValue({ status: 'present', total: 76.5 }), '76.5');
 
   const compSubject = { fullMarks: 100, passMarks: 33, writtenFull: 70, mcqFull: 30, practicalFull: null };
@@ -181,10 +189,29 @@ test('matrix cell helpers handle Bengali/English marks, A/অনু absent, E/�
   assert.equal(ok.evaluation.total, 85);
   assert.equal(ok.evaluation.grade, 'A+');
 
-  const abs = evaluateMatrixCell({ rawValue: 'অনু', examSubject: compSubject, gradingSystem: STD_SYSTEM });
+  const abs = evaluateMatrixCell({ rawValue: 'Ab', examSubject: compSubject, gradingSystem: STD_SYSTEM });
   assert.equal(abs.evaluation.valid, true);
   assert.equal(abs.evaluation.status, 'absent');
   assert.equal(abs.evaluation.grade, 'ABS');
+
+  const noEval = evaluateMatrixCell({ rawValue: 'No', examSubject: compSubject, gradingSystem: STD_SYSTEM });
+  assert.equal(noEval.evaluation.valid, true);
+  assert.equal(noEval.evaluation.status, 'exempt');
+  assert.equal(noEval.evaluation.grade, 'EX');
+
+  // Marking 1 of 3 subjects as "No" excludes it from totals, average, and GPA
+  const sub = { fullMarks: 100, passMarks: 33 };
+  const summaryWithNo = computeStudentSummary([
+    { examSubject: sub, evaluation: evaluateMatrixCell({ rawValue: '80', examSubject: sub, gradingSystem: STD_SYSTEM }).evaluation },
+    { examSubject: sub, evaluation: evaluateMatrixCell({ rawValue: '60', examSubject: sub, gradingSystem: STD_SYSTEM }).evaluation },
+    { examSubject: sub, evaluation: evaluateMatrixCell({ rawValue: 'No', examSubject: sub, gradingSystem: STD_SYSTEM }).evaluation },
+  ]);
+  assert.equal(summaryWithNo.countedSubjects, 2);
+  assert.equal(summaryWithNo.totalFull, 200);
+  assert.equal(summaryWithNo.totalObtained, 140);
+  assert.equal(summaryWithNo.percentage, 70);
+  assert.equal(summaryWithNo.gpa, 4.25);
+  assert.equal(summaryWithNo.status, 'pass');
 
   const over = evaluateMatrixCell({ rawValue: '105', examSubject: compSubject, gradingSystem: STD_SYSTEM });
   assert.equal(over.evaluation.valid, false);

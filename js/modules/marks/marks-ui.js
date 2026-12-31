@@ -19,6 +19,7 @@ import {
   showToast,
 } from '../../core/utilities.js';
 import { getInstitutionDisplayName } from '../../core/i18n.js';
+import { getNoMarkDisplayLabel } from '../../core/storage.js';
 import { navigate } from '../../router.js';
 import { getState } from '../../state.js';
 import { STANDARD_GRADING_ID } from '../grading/grading-service.js';
@@ -154,15 +155,21 @@ function matchesSearch(stu, query) {
   return hay.includes(query);
 }
 
-function statusPillHtml(evalResult, lang) {
+function gradeDisplayText(ev, lang, noLabel = getNoMarkDisplayLabel(getState().prefs, lang)) {
+  if (ev.status === 'absent') return L(lang, 'অনু.', 'Ab');
+  if (ev.status === 'exempt') return noLabel;
+  return ev.grade;
+}
+
+function statusPillHtml(evalResult, lang, noLabel = getNoMarkDisplayLabel(getState().prefs, lang)) {
   if (!evalResult.valid) {
     return `<span class="mk-pill is-invalid">${escapeHtml(L(lang, 'ভুল', 'Invalid'))}</span>`;
   }
   if (evalResult.status === 'absent') {
-    return `<span class="mk-pill is-absent">${escapeHtml(L(lang, 'অনুপস্থিত', 'Absent'))}</span>`;
+    return `<span class="mk-pill is-absent">${escapeHtml(L(lang, 'অনু.', 'Ab'))}</span>`;
   }
   if (evalResult.status === 'exempt') {
-    return `<span class="mk-pill is-exempt">${escapeHtml(L(lang, 'অব্যাহতি', 'Exempt'))}</span>`;
+    return `<span class="mk-pill is-exempt">${escapeHtml(noLabel)}</span>`;
   }
   if (evalResult.isEmpty) {
     return `<span class="mk-pill is-pending">${escapeHtml(L(lang, 'বাকি', 'Pending'))}</span>`;
@@ -349,11 +356,11 @@ function renderKpiStripHtml(stats, lang, numFmt) {
 
       <div class="exam-kpi-card kpi-tone-gold">
         <div class="exam-kpi-top">
-          <span class="exam-kpi-label">${escapeHtml(L(lang, 'অনুপস্থিত / অব্যাহতি', 'Absent / Exempt'))}</span>
+          <span class="exam-kpi-label">${escapeHtml(L(lang, `অনু. / ${getNoMarkDisplayLabel(getState().prefs, lang)}`, `Ab / ${getNoMarkDisplayLabel(getState().prefs, lang)}`))}</span>
           <span class="kpi-icon">${icon('clock', 'icon-sm')}</span>
         </div>
         <div class="exam-kpi-value tabular-nums">${escapeHtml(formatNumber(stats.absentCount + stats.exemptCount, numFmt))}</div>
-        <div class="exam-kpi-meta tabular-nums">${escapeHtml(L(lang, `অনু: ${formatNumber(stats.absentCount, numFmt)} · অব্যা: ${formatNumber(stats.exemptCount, numFmt)}`, `Abs: ${formatNumber(stats.absentCount, numFmt)} · Ex: ${formatNumber(stats.exemptCount, numFmt)}`))}</div>
+        <div class="exam-kpi-meta tabular-nums">${escapeHtml(L(lang, `অনু.: ${formatNumber(stats.absentCount, numFmt)} · No: ${formatNumber(stats.exemptCount, numFmt)}`, `Ab: ${formatNumber(stats.absentCount, numFmt)} · No: ${formatNumber(stats.exemptCount, numFmt)}`))}</div>
       </div>
 
       <div class="exam-kpi-card kpi-tone-green">
@@ -676,11 +683,12 @@ function updateRowDomAndStats(container, rowKey, examSubject, gradingSystem, stu
 
     if (totalCell) totalCell.textContent = ev.total !== null ? formatNumber(ev.total, numFmt) : '—';
     if (pctCell) pctCell.textContent = ev.percentage !== null ? `${formatNumber(ev.percentage, numFmt)}%` : '—';
+    const noLabel = getNoMarkDisplayLabel(state.prefs, lang);
     if (gradeCell) {
-      gradeCell.innerHTML = `<span class="mk-grade-badge ${gradeBadgeClass(ev)}">${escapeHtml(ev.grade)}</span>`;
+      gradeCell.innerHTML = `<span class="mk-grade-badge ${gradeBadgeClass(ev)}">${escapeHtml(gradeDisplayText(ev, lang, noLabel))}</span>`;
     }
     if (gpCell) gpCell.textContent = ev.gp !== null ? Number(ev.gp).toFixed(2) : '—';
-    if (statusCell) statusCell.innerHTML = statusPillHtml(ev, lang);
+    if (statusCell) statusCell.innerHTML = statusPillHtml(ev, lang, noLabel);
     if (errLine) {
       errLine.textContent = ev.errors[0] || '';
       errLine.hidden = ev.errors.length === 0;
@@ -847,7 +855,7 @@ function renderSubjectGrid(container, ws, exam, examSubject, students, gradingSy
             ['pending', L(lang, 'বাকি', 'Pending')],
             ['entered', L(lang, 'সম্পন্ন', 'Entered')],
             ['failed', L(lang, 'ফেল', 'Failed')],
-            ['absent', L(lang, 'অনু/অব্যা', 'Abs/Ex')],
+            ['absent', L(lang, 'অনু./No', 'Ab/No')],
           ].map(([key, label]) => `
             <button type="button" class="mk-filter-btn ${statusFilter === key ? 'is-active' : ''}" data-mk-filter="${key}">${escapeHtml(label)}</button>
           `).join('')}
@@ -928,13 +936,13 @@ function renderSubjectGrid(container, ws, exam, examSubject, students, gradingSy
                   <td class="no-print col-center mk-sc-att" data-label="${escapeHtml(L(lang, 'অবস্থা', 'Attendance'))}">
                     <div class="mk-status-seg" role="group" aria-label="Status">
                       <button type="button" class="mk-seg-btn ${draft.status === 'present' ? 'is-active' : ''}" data-status-btn="present" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, 'উপস্থিত', 'Present'))}">${escapeHtml(L(lang, 'উপ', 'P'))}</button>
-                      <button type="button" class="mk-seg-btn is-abs ${draft.status === 'absent' ? 'is-active' : ''}" data-status-btn="absent" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, 'অনুপস্থিত', 'Absent'))}">${escapeHtml(L(lang, 'অনু', 'A'))}</button>
-                      <button type="button" class="mk-seg-btn is-ex ${draft.status === 'exempt' ? 'is-active' : ''}" data-status-btn="exempt" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, 'অব্যাহতি', 'Exempt'))}">${escapeHtml(L(lang, 'অব্যা', 'E'))}</button>
+                      <button type="button" class="mk-seg-btn is-abs ${draft.status === 'absent' ? 'is-active' : ''}" data-status-btn="absent" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, 'অনুপস্থিত (Ab = অনু.)', 'Absent (Ab)'))}">${escapeHtml(L(lang, 'অনু.', 'Ab'))}</button>
+                      <button type="button" class="mk-seg-btn is-ex ${draft.status === 'exempt' ? 'is-active' : ''}" data-status-btn="exempt" data-row-key="${escapeHtml(stu.id)}" ${isLocked ? 'disabled' : ''} title="${escapeHtml(L(lang, `No = ${getNoMarkDisplayLabel(state.prefs, lang)} (বাদ দিয়ে ফলাফল)`, `No = ${getNoMarkDisplayLabel(state.prefs, lang)} (Excluded)`))}">${escapeHtml('No')}</button>
                     </div>
                   </td>
                   <td class="col-num tabular-nums mk-sc-stat" data-label="${escapeHtml(L(lang, 'মোট', 'Total'))}" data-cell="total"><strong>${ev.total !== null ? escapeHtml(formatNumber(ev.total, numFmt)) : '—'}</strong></td>
                   <td class="col-num tabular-nums mk-sc-stat" data-label="%" data-cell="pct">${ev.percentage !== null ? `${escapeHtml(formatNumber(ev.percentage, numFmt))}%` : '—'}</td>
-                  <td class="col-center mk-sc-stat" data-label="${escapeHtml(L(lang, 'গ্রেড', 'Grade'))}" data-cell="grade"><span class="mk-grade-badge ${gradeBadgeClass(ev)}">${escapeHtml(ev.grade)}</span></td>
+                  <td class="col-center mk-sc-stat" data-label="${escapeHtml(L(lang, 'গ্রেড', 'Grade'))}" data-cell="grade"><span class="mk-grade-badge ${gradeBadgeClass(ev)}">${escapeHtml(gradeDisplayText(ev, lang))}</span></td>
                   <td class="col-num tabular-nums mk-sc-stat" data-label="GP" data-cell="gp">${ev.gp !== null ? escapeHtml(Number(ev.gp).toFixed(2)) : '—'}</td>
                   <td class="col-center mk-sc-stat" data-label="${escapeHtml(L(lang, 'ফলাফল', 'Result'))}" data-cell="status">${statusPillHtml(ev, lang)}</td>
                 </tr>
@@ -1125,7 +1133,11 @@ function renderClassMatrixSheet(container, ws, exam, examSubjects, students, gra
       </div>
 
       <div class="mk-matrix-hint-bar no-print">
-        <span>${escapeHtml(L(lang, 'বাংলা বা ইংরেজি সংখ্যা লিখুন · A/অনু = অনুপস্থিত · E/অব্যা = অব্যাহতি · ফাঁকা রাখলে নম্বর মুছে যাবে', 'Type Bengali or English digits · A = Absent · E = Exempt · Leave blank to clear'))}</span>
+        <span>${escapeHtml(L(
+          lang,
+          `বাংলা/ইংরেজি সংখ্যা লিখুন · Ab = অনু. · No = ${getNoMarkDisplayLabel(state.prefs, lang)} (বাদ দিয়ে ফলাফল) · ফাঁকা রাখলে নম্বর মুছে যাবে`,
+          `Type Bengali or English digits · Ab = Absent · No = ${getNoMarkDisplayLabel(state.prefs, lang)} (excluded from result) · Leave blank to clear`,
+        ))}</span>
         <span class="mk-kbd-hint">${escapeHtml(L(lang, 'Enter/↓↑ পরের শিক্ষার্থী · ←→ পরের বিষয় · Ctrl+S সেভ', 'Enter/↓↑ Next student · ←→ Next subject · Ctrl+S Save'))}</span>
       </div>
 
@@ -1184,9 +1196,14 @@ function renderClassMatrixSheet(container, ws, exam, examSubjects, students, gra
                       const dirty = dirtyKeys.has(k);
                       const existingRec = existingMap.get(k);
                       const compTip = !dirty ? buildComponentTooltip(existingRec, lang) : '';
+                      const noLabel = getNoMarkDisplayLabel(state.prefs, lang);
                       const cellTip = !ev.valid
                         ? (ev.errors[0] || '')
-                        : (compTip || `${L(lang, 'পূর্ণমান', 'Full')}: ${esub.fullMarks}`);
+                        : ev.status === 'exempt'
+                          ? L(lang, `No = ${noLabel} (এই বিষয়টি বাদ দিয়ে বাকিগুলোর ফলাফল হবে)`, `No = ${noLabel} (excluded from result)`)
+                          : ev.status === 'absent'
+                            ? L(lang, 'Ab = অনু. (অনুপস্থিত)', 'Ab = Absent')
+                            : (compTip || `${L(lang, 'পূর্ণমান', 'Full')}: ${esub.fullMarks}`);
                       const cellCls = [
                         'mk-m-cell',
                         dirty ? 'is-dirty' : '',
@@ -1267,7 +1284,14 @@ function renderClassMatrixSheet(container, ws, exam, examSubjects, students, gra
         td.classList.toggle('is-absent', ev.valid && ev.status === 'absent');
         td.classList.toggle('is-exempt', ev.valid && ev.status === 'exempt');
         td.classList.toggle('is-fail', ev.valid && !ev.isEmpty && ev.status === 'present' && !ev.passed);
-        td.title = !ev.valid ? (ev.errors[0] || '') : `${L(lang, 'পূর্ণমান', 'Full')}: ${esub.fullMarks}`;
+        const noLabel = getNoMarkDisplayLabel(state.prefs, lang);
+        td.title = !ev.valid
+          ? (ev.errors[0] || '')
+          : ev.status === 'exempt'
+            ? L(lang, `No = ${noLabel} (এই বিষয়টি বাদ দিয়ে বাকিগুলোর ফলাফল হবে)`, `No = ${noLabel} (excluded from result)`)
+            : ev.status === 'absent'
+              ? L(lang, 'Ab = অনু. (অনুপস্থিত)', 'Ab = Absent')
+              : `${L(lang, 'পূর্ণমান', 'Full')}: ${esub.fullMarks}`;
       }
 
       const rowSummary = computeMatrixRowSummary(stu, examSubjects, gradingSystem);

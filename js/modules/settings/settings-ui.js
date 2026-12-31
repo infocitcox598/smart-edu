@@ -100,6 +100,29 @@ export async function renderSettingsModule(container) {
             <option value="en" ${prefs.instDisplay === 'en' ? 'selected' : ''}>${escapeHtml(t('displayEn', lang))}</option>
           </select>
         </div>
+
+        <div class="form-field">
+          <label class="form-label" for="pref-no-mark-label">${escapeHtml(lang === 'bn' ? 'নম্বর এন্ট্রিতে “No” দিলে কী দেখাবে' : 'Display Label for “No” Mark')}</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input
+              type="text"
+              id="pref-no-mark-label"
+              class="form-input"
+              maxlength="24"
+              value="${escapeHtml(prefs.noMarkLabel || '')}"
+              placeholder="${escapeHtml(lang === 'bn' ? 'যেমন: নাই, বাদ, প্রযোজ্য নয়, N/A, -' : 'e.g. N/A, Nil, Excused, -')}"
+            />
+            <button type="button" class="btn btn-primary btn-sm" id="pref-no-mark-save" style="white-space:nowrap;flex-shrink:0;">
+              ${icon('check', 'icon-sm')}
+              ${escapeHtml(lang === 'bn' ? 'সংরক্ষণ' : 'Save')}
+            </button>
+          </div>
+          <p class="form-hint" style="margin:4px 0 0;font-size:0.78rem;color:var(--text-muted);line-height:1.45;">
+            ${escapeHtml(lang === 'bn'
+              ? 'কোনো বিষয়ের ঘরে No লিখলে এখানে যা লিখবেন সেটি ফলাফল ও মার্কশিটে দেখাবে এবং সেই বিষয়টি বাদ দিয়ে বাকি বিষয়গুলোর ফলাফল হবে। Ab লিখলে অনু. দেখাবে।'
+              : 'When “No” is entered for a subject, this label appears on results & marksheets and the subject is excluded from GPA/totals. “Ab” displays as Absent.')}
+          </p>
+        </div>
       </section>
 
       <div class="stack-md">
@@ -207,6 +230,19 @@ export async function renderSettingsModule(container) {
     select.addEventListener('change', () => {
       handlePrefChange(select.getAttribute('data-pref-select'), select.value);
     });
+  });
+
+  const noMarkInput = container.querySelector('#pref-no-mark-label');
+  const saveNoMarkLabel = () => {
+    const cleaned = String(noMarkInput?.value ?? '').trim().slice(0, 24);
+    handlePrefChange('noMarkLabel', cleaned);
+  };
+  container.querySelector('#pref-no-mark-save')?.addEventListener('click', saveNoMarkLabel);
+  noMarkInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveNoMarkLabel();
+    }
   });
 
   container.querySelector('#settings-install-btn')?.addEventListener('click', async () => {

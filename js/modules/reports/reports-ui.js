@@ -11,6 +11,7 @@
 import { escapeHtml, isSafeImageDataUrl } from '../../core/security.js';
 import { icon, formatNumber, formatDate, showToast } from '../../core/utilities.js';
 import { getInstitutionDisplayName } from '../../core/i18n.js';
+import { getNoMarkDisplayLabel } from '../../core/storage.js';
 import { logActivity, ACTIVITY_TYPES } from '../../core/activity.js';
 import { navigate } from '../../router.js';
 import { getState, formatPrefs } from '../../state.js';
@@ -231,8 +232,8 @@ function renderTabulationView({ rows, examSubjects, meritEnabled, exam, ws, inst
                 ${orderedSubjects.map((esub) => {
                   const sr = r.subjects?.find((s) => s.examSubjectId === esub.id || (esub.subjectId && s.subjectId === esub.subjectId));
                   if (!sr || sr.status === 'pending') return '<td class="col-center text-muted">—</td>';
-                  if (sr.status === 'absent') return `<td class="col-center rpt-cell-abs">${escapeHtml(L(lang, 'অনু', 'ABS'))}</td>`;
-                  if (sr.status === 'exempt') return `<td class="col-center text-muted">${escapeHtml(L(lang, 'অব্যা', 'EX'))}</td>`;
+                  if (sr.status === 'absent') return `<td class="col-center rpt-cell-abs">${escapeHtml(L(lang, 'অনু.', 'Ab'))}</td>`;
+                  if (sr.status === 'exempt') return `<td class="col-center text-muted">${escapeHtml(getNoMarkDisplayLabel(getState().prefs, lang))}</td>`;
                   const isFail = !sr.passed && !sr.excluded;
                   return `
                     <td class="col-center tabular-nums ${isFail ? 'rpt-cell-fail' : ''} ${sr.excluded ? 'is-excluded-col' : ''}">

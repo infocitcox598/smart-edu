@@ -15,6 +15,7 @@ import {
   showToast,
 } from '../../core/utilities.js';
 import { getInstitutionDisplayName } from '../../core/i18n.js';
+import { getNoMarkDisplayLabel } from '../../core/storage.js';
 import { navigate } from '../../router.js';
 import { getState, formatPrefs } from '../../state.js';
 import { STANDARD_GRADING_ID } from '../grading/grading-service.js';
@@ -144,6 +145,8 @@ function renderMarksheetCardHtml({ row, exam, ws, gradingSystem, meritRankEnable
   const yearMap = new Map(ws.academicYears.map((y) => [y.id, y.name]));
 
   const hasHifzExcluded = row.subjects.some((s) => s.excluded);
+  const hasNoExempt = row.subjects.some((s) => s.status === 'exempt');
+  const noLabel = getNoMarkDisplayLabel(getState().prefs, lang);
 
   return `
     <article class="res-marksheet">
@@ -197,8 +200,8 @@ function renderMarksheetCardHtml({ row, exam, ws, gradingSystem, meritRankEnable
                 <td class="col-num tabular-nums">${sr.written !== null ? escapeHtml(formatNumber(sr.written, numFmt)) : '—'}</td>
                 <td class="col-num tabular-nums">${sr.mcq !== null ? escapeHtml(formatNumber(sr.mcq, numFmt)) : '—'}</td>
                 <td class="col-num tabular-nums">${sr.practical !== null ? escapeHtml(formatNumber(sr.practical, numFmt)) : '—'}</td>
-                <td class="col-num tabular-nums"><strong>${sr.status === 'absent' ? escapeHtml(L(lang, 'অনু', 'ABS')) : sr.status === 'exempt' ? escapeHtml(L(lang, 'অব্যা', 'EX')) : sr.obtained !== null ? escapeHtml(formatNumber(sr.obtained, numFmt)) : '—'}</strong></td>
-                <td class="col-center"><span class="mk-grade-badge ${gradeBadgeClass(sr.grade, sr.status)}">${escapeHtml(sr.grade)}</span></td>
+                <td class="col-num tabular-nums"><strong>${sr.status === 'absent' ? escapeHtml(L(lang, 'অনু.', 'Ab')) : sr.status === 'exempt' ? escapeHtml(noLabel) : sr.obtained !== null ? escapeHtml(formatNumber(sr.obtained, numFmt)) : '—'}</strong></td>
+                <td class="col-center"><span class="mk-grade-badge ${gradeBadgeClass(sr.grade, sr.status)}">${escapeHtml(sr.status === 'exempt' ? noLabel : sr.status === 'absent' ? L(lang, 'অনু.', 'Ab') : sr.grade)}</span></td>
                 <td class="col-num tabular-nums">${sr.gp !== null ? escapeHtml(Number(sr.gp).toFixed(2)) : '—'}</td>
               </tr>
             `).join('')}
@@ -237,6 +240,9 @@ function renderMarksheetCardHtml({ row, exam, ws, gradingSystem, meritRankEnable
 
       ${hasHifzExcluded ? `
         <p class="res-ms-note">* ${escapeHtml(L(lang, '“হিফজ বাদ” চিহ্নিত বিষয় মোট নম্বর, গড়, GPA ও মেধাক্রমের গণনায় অন্তর্ভুক্ত হয়নি।', 'Subjects marked excluded (Hifz NO) are not counted in totals, GPA, or merit rank.'))}</p>
+      ` : ''}
+      ${hasNoExempt ? `
+        <p class="res-ms-note">* ${escapeHtml(L(lang, `“${noLabel}” চিহ্নিত বিষয় বাদ দিয়ে বাকি বিষয়গুলোর ভিত্তিতে ফলাফল হিসাব করা হয়েছে।`, `Subjects marked “${noLabel}” are excluded from totals, average, GPA, and merit rank.`))}</p>
       ` : ''}
 
       <footer class="res-ms-footer">

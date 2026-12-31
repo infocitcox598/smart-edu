@@ -14,6 +14,7 @@ import { escapeHtml, isSafeImageDataUrl } from '../../core/security.js';
 import { icon, formatNumber, showToast } from '../../core/utilities.js';
 import { navigate } from '../../router.js';
 import { getState } from '../../state.js';
+import { getNoMarkDisplayLabel } from '../../core/storage.js';
 import { STANDARD_GRADING_ID } from '../grading/grading-service.js';
 import { loadResultsWorkspace, computeExamResults } from '../results/results-service.js';
 import { normalizeDigits } from '../results/merit-rank-engine.js';
@@ -286,6 +287,7 @@ function renderAcademicTranscriptHtml({
       };
 
   const renderSubName = (s) => escapeHtml(isBn ? (s.nameBn || s.name || s.nameEn) : (s.nameEn || s.name || s.nameBn));
+  const noMarkLabel = getNoMarkDisplayLabel(getState().prefs, isBn ? 'bn' : 'en');
   const colSpanSubHeader = 4 + (showMarks ? 1 : 0);
   const classSecValue = [className, sectionName].filter(Boolean).join(' · ');
 
@@ -442,9 +444,9 @@ function renderAcademicTranscriptHtml({
                   <tr class="${idx % 2 === 1 ? 'at-row-alt' : ''}">
                     <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
                     <td class="at-td-sub">${renderSubName(s)}</td>
-                    ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু' : 'ABS') : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
-                    <td class="at-td-center at-td-grade">${escapeHtml(s.grade || '-')}</td>
-                    <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
+                    ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু.' : 'Ab') : s.status === 'exempt' ? escapeHtml(noMarkLabel) : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
+                    <td class="at-td-center at-td-grade">${escapeHtml(s.status === 'exempt' ? noMarkLabel : s.status === 'absent' ? (isBn ? 'অনু.' : 'Ab') : (s.grade || '-'))}</td>
+                    <td class="at-td-center">${s.status === 'exempt' ? '—' : escapeHtml(s.gpFormatted)}</td>
                     ${idx === 0 && model.hasAdditional ? `<td class="at-td-gpa-big" rowspan="${mainCount}">${escapeHtml(model.gpaWithoutAdditionalText)}</td>` : ''}
                     ${idx === 0 ? `<td class="at-td-gpa-big at-td-gpa-final" rowspan="${Math.max(1, totalBodyRows)}">
                       <div class="at-gpa-final-val">${escapeHtml(model.finalGpaText)}</div>
@@ -461,9 +463,9 @@ function renderAcademicTranscriptHtml({
                     <tr>
                       <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
                       <td class="at-td-sub">${renderSubName(s)}</td>
-                      ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু' : 'ABS') : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
-                      <td class="at-td-center at-td-grade">${escapeHtml(s.grade || '-')}</td>
-                      <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
+                      ${showMarks ? `<td class="at-td-center">${s.status === 'absent' ? (isBn ? 'অনু.' : 'Ab') : s.status === 'exempt' ? escapeHtml(noMarkLabel) : s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
+                      <td class="at-td-center at-td-grade">${escapeHtml(s.status === 'exempt' ? noMarkLabel : s.status === 'absent' ? (isBn ? 'অনু.' : 'Ab') : (s.grade || '-'))}</td>
+                      <td class="at-td-center">${s.status === 'exempt' ? '—' : escapeHtml(s.gpFormatted)}</td>
                       ${idx === 0 ? `
                         <td class="at-td-bonus" rowspan="${model.additionalSubjects.length}">
                           <div class="at-bonus-top">${escapeHtml(labels.gpAbove2)}</div>

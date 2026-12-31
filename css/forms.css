@@ -2075,16 +2075,21 @@ html[data-theme="dark"] .acad-tab.is-active {
 .mk-matrix-table {
   width: 100%;
   min-width: 640px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid var(--border-strong);
+  border-left: 1px solid var(--border-strong);
   background: var(--bg-surface);
   font-size: 0.92rem;
 }
 
 .mk-matrix-table th,
 .mk-matrix-table td {
-  border: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
   padding: 0;
   vertical-align: middle;
+  background-clip: padding-box;
 }
 
 .mk-matrix-table thead th {
@@ -2097,20 +2102,27 @@ html[data-theme="dark"] .acad-tab.is-active {
   line-height: 1.25;
 }
 
+[data-theme="dark"] .mk-matrix-table {
+  border-top-color: rgba(148, 163, 184, 0.35);
+  border-left-color: rgba(148, 163, 184, 0.35);
+}
+
 [data-theme="dark"] .mk-matrix-table th,
 [data-theme="dark"] .mk-matrix-table td {
-  border-color: rgba(148, 163, 184, 0.35);
+  border-right-color: rgba(148, 163, 184, 0.35);
+  border-bottom-color: rgba(148, 163, 184, 0.35);
 }
 
 .mk-matrix-table .mk-m-sticky {
   position: sticky;
-  z-index: 2;
-  background: var(--bg-surface);
+  z-index: 5;
+  background-color: var(--bg-surface);
+  background-clip: padding-box;
 }
 
 .mk-matrix-table thead .mk-m-sticky {
-  z-index: 3;
-  background: var(--bg-surface-alt);
+  z-index: 7;
+  background-color: var(--bg-surface-alt);
 }
 
 .mk-matrix-table .mk-m-roll {
@@ -2122,6 +2134,7 @@ html[data-theme="dark"] .acad-tab.is-active {
   padding: 8px 6px;
   font-weight: 700;
   color: var(--text-primary);
+  box-shadow: 2px 0 6px -3px rgba(15, 23, 42, 0.18);
 }
 
 .mk-matrix-table .mk-m-name {
@@ -2135,7 +2148,7 @@ html[data-theme="dark"] .acad-tab.is-active {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 2px 0 6px -4px rgba(15, 23, 42, 0.16);
+  box-shadow: 3px 0 8px -4px rgba(15, 23, 42, 0.22);
 }
 
 .mk-matrix-table thead .mk-m-name {
@@ -2163,6 +2176,7 @@ html[data-theme="dark"] .acad-tab.is-active {
 
 .mk-matrix-table .mk-m-cell {
   background: var(--bg-surface);
+  overflow: hidden;
   transition: background-color 0.12s ease;
 }
 
@@ -2174,8 +2188,20 @@ html[data-theme="dark"] .acad-tab.is-active {
   background: rgba(217, 119, 6, 0.12);
 }
 
+.mk-matrix-table .mk-m-cell.is-absent .mk-matrix-input {
+  color: #B45309;
+}
+
+[data-theme="dark"] .mk-matrix-table .mk-m-cell.is-absent .mk-matrix-input {
+  color: #FBBF24;
+}
+
 .mk-matrix-table .mk-m-cell.is-exempt {
   background: rgba(100, 116, 139, 0.12);
+}
+
+.mk-matrix-table .mk-m-cell.is-exempt .mk-matrix-input {
+  color: var(--text-secondary);
 }
 
 .mk-matrix-table .mk-m-cell.is-fail {

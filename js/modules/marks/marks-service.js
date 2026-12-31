@@ -832,19 +832,39 @@ export async function saveStudentMarksBatch({ exam, student, items, gradingSyste
 /**
  * Parses a single compact matrix cell string entered in Student-wise class matrix mode.
  * Supports:
- *   "" / whitespace            => empty (clears existing mark on save)
- *   "A" / "a" / "abs" / "অনু"  => absent
- *   "E" / "e" / "ex" / "অব্যা" => exempt
- *   Bengali/English numbers    => present numeric mark
+ *   "" / whitespace                       => empty (clears existing mark on save)
+ *   "Ab" / "A" / "abs" / "অনু" / "অনু."   => absent (displayed as অনু.)
+ *   "No" / "নাই" / "না" / "E" / "অব্যা"   => exempt (excluded from result, custom label from Settings)
+ *   Bengali/English numbers               => present numeric mark
  */
 export function parseMatrixCellInput(raw) {
   const text = String(raw ?? '').trim();
   if (!text) return { status: 'present', directTotal: '', token: 'empty' };
   const lower = text.toLowerCase();
-  if (lower === 'a' || lower === 'abs' || lower === 'absent' || lower === 'অনু' || lower === 'অনুপস্থিত') {
+  if (
+    lower === 'a'
+    || lower === 'ab'
+    || lower === 'ab.'
+    || lower === 'abs'
+    || lower === 'absent'
+    || lower === 'অনু'
+    || lower === 'অনু.'
+    || lower === 'অনুপস্থিত'
+  ) {
     return { status: 'absent', directTotal: '', token: 'absent' };
   }
-  if (lower === 'e' || lower === 'ex' || lower === 'exempt' || lower === 'অব্যা' || lower === 'অব্যাহতি') {
+  if (
+    lower === 'no'
+    || lower === 'n/a'
+    || lower === 'na'
+    || lower === 'নাই'
+    || lower === 'না'
+    || lower === 'e'
+    || lower === 'ex'
+    || lower === 'exempt'
+    || lower === 'অব্যা'
+    || lower === 'অব্যাহতি'
+  ) {
     return { status: 'exempt', directTotal: '', token: 'exempt' };
   }
   return { status: 'present', directTotal: text, token: 'mark' };
@@ -855,8 +875,8 @@ export function parseMatrixCellInput(raw) {
  */
 export function formatMatrixCellValue(record) {
   if (!record) return '';
-  if (record.status === 'absent') return 'A';
-  if (record.status === 'exempt') return 'E';
+  if (record.status === 'absent') return 'Ab';
+  if (record.status === 'exempt') return 'No';
   if (record.total !== null && record.total !== undefined) return String(record.total);
   return '';
 }

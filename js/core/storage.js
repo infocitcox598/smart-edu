@@ -10,6 +10,7 @@ const KEYS = {
   dateFormat: 'smartedu_ui_date_format',
   numberFormat: 'smartedu_ui_number_format',
   instDisplay: 'smartedu_ui_inst_display',
+  noMarkLabel: 'smartedu_ui_no_mark_label',
 };
 
 const DEFAULTS = {
@@ -18,6 +19,7 @@ const DEFAULTS = {
   dateFormat: 'DD/MM/YYYY',
   numberFormat: 'en',
   instDisplay: 'auto',
+  noMarkLabel: '',
 };
 
 function readPref(key, fallback) {
@@ -43,6 +45,7 @@ export function getPreferences() {
   const dateFormat = readPref(KEYS.dateFormat, DEFAULTS.dateFormat);
   const numberFormat = readPref(KEYS.numberFormat, DEFAULTS.numberFormat);
   const instDisplay = readPref(KEYS.instDisplay, DEFAULTS.instDisplay);
+  const noMarkLabel = readPref(KEYS.noMarkLabel, DEFAULTS.noMarkLabel);
 
   return {
     theme: theme === 'dark' ? 'dark' : 'light',
@@ -50,7 +53,17 @@ export function getPreferences() {
     dateFormat: ['DD/MM/YYYY', 'YYYY-MM-DD', 'MMM DD, YYYY'].includes(dateFormat) ? dateFormat : DEFAULTS.dateFormat,
     numberFormat: numberFormat === 'bn' ? 'bn' : 'en',
     instDisplay: ['auto', 'bn', 'en'].includes(instDisplay) ? instDisplay : DEFAULTS.instDisplay,
+    noMarkLabel: String(noMarkLabel ?? '').trim().slice(0, 24),
   };
+}
+
+/**
+ * Returns the user-configured label to display when a subject mark is entered as "No" (exempt).
+ */
+export function getNoMarkDisplayLabel(prefs, lang = 'bn') {
+  const custom = String(prefs?.noMarkLabel ?? '').trim();
+  if (custom) return custom;
+  return lang === 'bn' ? 'নাই' : 'N/A';
 }
 
 export function setPreference(name, value) {
