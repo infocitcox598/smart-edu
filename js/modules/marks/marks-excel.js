@@ -1,15 +1,23 @@
 /**
  * Smart Edu — SheetJS (.xlsx / .xls / .csv) Browser I/O Adapter for Marks Entry
- * Generates real downloadable .xlsx workbooks and reads uploaded spreadsheets
- * 100% offline inside the browser.
+ * Lazily loads SheetJS only when downloading/importing Excel so app startup stays instant
+ * and 100% immune to dep-hash/cache delays on mobile networks.
  */
 
-import * as XLSX from 'xlsx';
+let xlsxModulePromise = null;
+
+async function loadXlsx() {
+  if (!xlsxModulePromise) {
+    xlsxModulePromise = import('xlsx').then((mod) => (mod && mod.utils ? mod : mod?.default || mod));
+  }
+  return xlsxModulePromise;
+}
 
 /**
  * Downloads a multi-sheet .xlsx workbook generated from pure AOA definitions.
  */
-export function downloadMarksExcelWorkbook({ filename, sheets }) {
+export async function downloadMarksExcelWorkbook({ filename, sheets }) {
+  const XLSX = await loadXlsx();
   const wb = XLSX.utils.book_new();
   for (const sheet of sheets || []) {
     const ws = XLSX.utils.aoa_to_sheet(sheet.aoa || []);
@@ -36,6 +44,8 @@ export async function readExcelFileToAoa(file) {
     err.messageEn = 'Please select a valid .xlsx, .xls, or .csv file.';
     throw err;
   }
+
+  const XLSX = await loadXlsx();
 
   let workbook;
   if (ext === 'csv') {

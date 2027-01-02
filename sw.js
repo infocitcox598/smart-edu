@@ -4,7 +4,7 @@
  * and on subpath hosts such as GitHub Pages (/repo-name/).
  */
 
-const CACHE_VERSION = 'smart-edu-v1.0.24';
+const CACHE_VERSION = 'smart-edu-v1.0.25';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -38,6 +38,7 @@ self.addEventListener('install', (event) => {
       );
       const clients = await self.clients.matchAll({ includeUncontrolled: true });
       clients.forEach((client) => client.postMessage({ type: 'SMARTEDU_CACHE_READY' }));
+      await self.skipWaiting();
     }),
   );
 });
@@ -67,7 +68,14 @@ self.addEventListener('message', (event) => {
 function shouldBypass(request, url) {
   if (request.method !== 'GET') return true;
   if (!url.protocol.startsWith('http')) return true;
-  if (url.pathname.includes('/api/') || url.pathname.includes('/license/verify')) {
+  if (
+    url.pathname.includes('/api/')
+    || url.pathname.includes('/license/verify')
+    || url.pathname.includes('/node_modules/')
+    || url.pathname.includes('/@vite/')
+    || url.pathname.includes('/@fs/')
+    || url.pathname.includes('/@id/')
+  ) {
     return true;
   }
   return false;
@@ -125,7 +133,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Same-origin static assets (JS, CSS, images, icons): Stale-While-Revalidate
+  // 3. Same-origin scripts & stylesheets: Network first (prevents mismatched ES module versions), cache fallback offline
+  if (
+    url.origin === self.location.origin
+    && (url.pathname.endsWith('.js') || url.pathname.endsWith('.mjs') || url.pathname.endsWith('.css'))
+  ) {
+    event.respondWith(
+      (async () => {
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && networkResponse.ok) {
+            const cache = await caches.open(RUNTIME_CACHE);
+            cache.put(request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+          return new Response('', { status: 504 });
+        }
+      })(),
+    );
+    return;
+  }
+
+  // 4. Other same-origin static assets (images, icons, manifest): Stale-While-Revalidate
   if (url.origin === self.location.origin) {
     event.respondWith(
       (async () => {

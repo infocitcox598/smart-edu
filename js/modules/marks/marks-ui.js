@@ -505,7 +505,7 @@ async function handleSaveCurrent(container) {
   }
 }
 
-function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubject, students, lang }) {
+async function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubject, students, lang }) {
   if (!exam || examSubjects.length === 0) return;
   const noLabel = getNoMarkDisplayLabel(getState().prefs, lang);
   try {
@@ -519,7 +519,7 @@ function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubject, st
         lang,
         noLabel,
       });
-      downloadMarksExcelWorkbook(workbookSpec);
+      await downloadMarksExcelWorkbook(workbookSpec);
     } else {
       const classMap = new Map(ws.classes.map((c) => [c.id, displayEntityName(c, lang)]));
       const activeClassId = exam.classId || filterClassId;
@@ -534,7 +534,7 @@ function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubject, st
         lang,
         noLabel,
       });
-      downloadMarksExcelWorkbook(workbookSpec);
+      await downloadMarksExcelWorkbook(workbookSpec);
     }
     showToast(
       L(

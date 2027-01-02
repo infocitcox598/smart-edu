@@ -57,7 +57,7 @@ export default defineConfig(() => {
     base: './',
     plugins: [react(), tailwindcss(), copySmartEduAssets()],
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
+      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react', 'xlsx'],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],
