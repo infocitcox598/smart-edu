@@ -38,6 +38,16 @@ import {
   evaluateMatrixCell,
   saveClassMatrixMarksBatch,
 } from './marks-service.js';
+import {
+  buildSubjectTemplateSheets,
+  buildMatrixTemplateSheets,
+  parseSubjectImportAoa,
+  parseMatrixImportAoa,
+} from './marks-excel-service.js';
+import {
+  downloadMarksExcelWorkbook,
+  readExcelFileToAoa,
+} from './marks-excel.js';
 
 let entryMode = 'subject'; // 'subject' | 'student'
 let selectedExamId = '';
@@ -492,6 +502,420 @@ async function handleSaveCurrent(container) {
     showToast(getErrText(err, lang), 'danger');
     if (saveBtn) saveBtn.disabled = false;
     if (inlineSaveBtn) inlineSaveBtn.disabled = dirtyKeys.size === 0;
+  }
+}
+
+function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubject, students, lang }) {
+  if (!exam || examSubjects.length === 0) return;
+  const noLabel = getNoMarkDisplayLabel(getState().prefs, lang);
+  try {
+    if (entryMode === 'subject' && activeSubject) {
+      const existingMap = buildExistingMarkMapForSubject(ws, exam, activeSubject);
+      const workbookSpec = buildSubjectTemplateSheets({
+        exam,
+        examSubject: activeSubject,
+        students,
+        existingMarkMap: existingMap,
+        lang,
+        noLabel,
+      });
+      downloadMarksExcelWorkbook(workbookSpec);
+    } else {
+      const classMap = new Map(ws.classes.map((c) => [c.id, displayEntityName(c, lang)]));
+      const activeClassId = exam.classId || filterClassId;
+      const classLabel = activeClassId ? (classMap.get(activeClassId) || '') : L(lang, 'সকল শ্রেণি', 'All Classes');
+      const existingMatrixMap = buildExistingMarkMapForMatrix(ws, exam, students, examSubjects);
+      const workbookSpec = buildMatrixTemplateSheets({
+        exam,
+        classLabel,
+        examSubjects,
+        students,
+        existingMatrixMap,
+        lang,
+        noLabel,
+      });
+      downloadMarksExcelWorkbook(workbookSpec);
+    }
+    showToast(
+      L(
+        lang,
+        students.length > 0
+          ? 'শিক্ষার্থীদের তালিকাসহ নমুনা Excel ফাইল ডাউনলোড হয়েছে।'
+          : 'উদাহরণসহ নমুনা Excel ফাইল ডাউনলোড হয়েছে।',
+        students.length > 0
+          ? 'Sample Excel template downloaded with current students.'
+          : 'Sample Excel template downloaded with example rows.',
+      ),
+      'success',
+    );
+  } catch (err) {
+    showToast(getErrText(err, lang), 'danger');
+  }
+}
+
+function openSubjectImportPreviewModal({ container, parsed, ws, exam, examSubject, students, gradingSystem, lang, numFmt }) {
+  const noLabel = getNoMarkDisplayLabel(getState().prefs, lang);
+  const { stats, rows, unmatchedRolls, duplicateRolls } = parsed;
+  const existingMap = buildExistingMarkMapForSubject(ws, exam, examSubject);
+  const previewRows = rows.slice(0, 60);
+  const isLocked = exam.status === 'locked';
+
+  const applyToDraft = (keepBlank) => {
+    let applied = 0;
+    for (const r of rows) {
+      if (!r.student || !r.draft || !r.evaluation || !r.evaluation.valid) continue;
+      if (r.evaluation.isEmpty && keepBlank) continue;
+      draftByKey.set(r.student.id, { ...r.draft });
+      markRowDirty(r.student.id);
+      applied += 1;
+    }
+    return applied;
+  };
+
+  openModal({
+    title: L(lang, `Excel ইমপোর্ট প্রিভিউ — ${examSubject.subjectName}`, `Excel Import Preview — ${examSubject.subjectName}`),
+    maxWidth: '780px',
+    bodyHtml: `
+      <div class="stack-md">
+        <div class="mk-imp-stats">
+          <div class="mk-imp-stat is-pass"><span>${escapeHtml(L(lang, 'সঠিক নম্বর', 'Valid'))}</span><strong>${escapeHtml(formatNumber(stats.valid, numFmt))}</strong></div>
+          <div class="mk-imp-stat is-abs"><span>${escapeHtml(L(lang, 'অনু. (Ab)', 'Absent (Ab)'))}</span><strong>${escapeHtml(formatNumber(stats.absent, numFmt))}</strong></div>
+          <div class="mk-imp-stat is-ex"><span>${escapeHtml(L(lang, `No (${noLabel})`, `No (${noLabel})`))}</span><strong>${escapeHtml(formatNumber(stats.exempt, numFmt))}</strong></div>
+          <div class="mk-imp-stat is-err"><span>${escapeHtml(L(lang, 'ভুল নম্বর', 'Invalid'))}</span><strong>${escapeHtml(formatNumber(stats.invalid, numFmt))}</strong></div>
+          <div class="mk-imp-stat"><span>${escapeHtml(L(lang, 'অচেনা রোল', 'Unmatched'))}</span><strong>${escapeHtml(formatNumber(stats.unmatched, numFmt))}</strong></div>
+        </div>
+
+        ${unmatchedRolls.length > 0 ? `
+          <p class="mk-imp-note is-warn">
+            ${escapeHtml(L(
+              lang,
+              `অচেনা রোল (বাদ যাবে): ${unmatchedRolls.slice(0, 12).join(', ')}${unmatchedRolls.length > 12 ? '...' : ''}`,
+              `Unmatched rolls (skipped): ${unmatchedRolls.slice(0, 12).join(', ')}${unmatchedRolls.length > 12 ? '...' : ''}`,
+            ))}
+          </p>
+        ` : ''}
+        ${duplicateRolls.length > 0 ? `
+          <p class="mk-imp-note is-warn">
+            ${escapeHtml(L(
+              lang,
+              `ডুপ্লিকেট রোল পাওয়া গেছে: ${[...new Set(duplicateRolls)].slice(0, 10).join(', ')} (সর্বশেষ সারি ব্যবহৃত হবে)।`,
+              `Duplicate rolls found: ${[...new Set(duplicateRolls)].slice(0, 10).join(', ')} (last row will be used).`,
+            ))}
+          </p>
+        ` : ''}
+
+        <label class="mk-imp-opt">
+          <input type="checkbox" id="mk-imp-keep-blank" checked />
+          <span>${escapeHtml(L(lang, 'ফাঁকা ঘরগুলো আগের নম্বর অপরিবর্তিত রাখবে (মুছবে না)', 'Keep existing marks unchanged for blank rows'))}</span>
+        </label>
+
+        <div class="mk-imp-table-wrap">
+          <table class="data-table mk-imp-table">
+            <thead>
+              <tr>
+                <th class="col-center">${escapeHtml(L(lang, 'রোল', 'Roll'))}</th>
+                <th>${escapeHtml(L(lang, 'শিক্ষার্থীর নাম', 'Student Name'))}</th>
+                <th class="col-center">${escapeHtml(L(lang, 'Excel মান', 'Excel Value'))}</th>
+                <th class="col-center">${escapeHtml(L(lang, 'ফলাফল / অবস্থা', 'Status'))}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${previewRows.map((r) => {
+                let badgeHtml = '';
+                let rowCls = '';
+                if (r.status === 'unmatched') {
+                  rowCls = 'mk-imp-row-muted';
+                  badgeHtml = `<span class="mk-pill is-pending">${escapeHtml(L(lang, 'অচেনা রোল', 'Unmatched'))}</span>`;
+                } else if (r.status === 'invalid') {
+                  rowCls = 'mk-imp-row-err';
+                  badgeHtml = `<span class="mk-pill is-invalid" title="${escapeHtml(r.evaluation?.errors?.[0] || '')}">${escapeHtml(r.evaluation?.errors?.[0] || L(lang, 'ভুল নম্বর', 'Invalid'))}</span>`;
+                } else if (r.status === 'blank') {
+                  rowCls = 'mk-imp-row-muted';
+                  badgeHtml = `<span class="mk-pill is-pending">${escapeHtml(L(lang, 'ফাঁকা', 'Blank'))}</span>`;
+                } else {
+                  badgeHtml = statusPillHtml(r.evaluation, lang, noLabel);
+                }
+                return `
+                  <tr class="${rowCls}">
+                    <td class="col-center tabular-nums"><strong>${escapeHtml(r.rawRoll)}</strong></td>
+                    <td>${escapeHtml(r.student ? displayEntityName(r.student, lang) : L(lang, '— তালিকাভুক্ত নয় —', '— Not found —'))}</td>
+                    <td class="col-center tabular-nums">${escapeHtml(r.displayInput || '—')}</td>
+                    <td class="col-center">${badgeHtml}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${rows.length > previewRows.length ? `
+          <p class="mk-imp-note">${escapeHtml(L(lang, `মোট ${formatNumber(rows.length, numFmt)}টি সারির মধ্যে প্রথম ${formatNumber(previewRows.length, numFmt)}টি দেখানো হয়েছে।`, `Showing first ${previewRows.length} of ${rows.length} rows.`))}</p>
+        ` : ''}
+      </div>
+    `,
+    actionsHtml: `
+      <button type="button" class="btn btn-outline" data-modal-close>${escapeHtml(L(lang, 'বাতিল', 'Cancel'))}</button>
+      <button type="button" class="btn btn-outline" id="mk-imp-apply-btn" ${isLocked || (stats.valid === 0 && stats.blank === 0) ? 'disabled' : ''}>
+        ${escapeHtml(L(lang, 'গ্রিডে বসান', 'Load to Grid'))}
+      </button>
+      <button type="button" class="btn btn-primary" id="mk-imp-save-btn" ${isLocked || stats.valid === 0 ? 'disabled' : ''}>
+        ${icon('check', 'icon-sm')}
+        ${escapeHtml(L(lang, 'সরাসরি সংরক্ষণ করুন', 'Save Now'))}
+      </button>
+    `,
+    onMount: (root, close) => {
+      const keepBlankEl = root.querySelector('#mk-imp-keep-blank');
+      root.querySelector('#mk-imp-apply-btn')?.addEventListener('click', () => {
+        const keepBlank = Boolean(keepBlankEl?.checked);
+        const applied = applyToDraft(keepBlank);
+        close();
+        renderSubjectGrid(container, ws, exam, examSubject, students, gradingSystem);
+        showToast(
+          L(lang, `${formatNumber(applied, numFmt)}টি সারি গ্রিডে বসানো হয়েছে — যাচাই করে সংরক্ষণ করুন।`, `Loaded ${applied} row(s) into the grid. Review and save.`),
+          applied > 0 ? 'success' : 'info',
+        );
+      });
+
+      root.querySelector('#mk-imp-save-btn')?.addEventListener('click', async () => {
+        const keepBlank = Boolean(keepBlankEl?.checked);
+        const saveBtn = root.querySelector('#mk-imp-save-btn');
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          const byStudentId = new Map();
+          for (const r of rows) {
+            if (!r.student || !r.draft || !r.evaluation || !r.evaluation.valid) continue;
+            if (r.evaluation.isEmpty && keepBlank) continue;
+            byStudentId.set(r.student.id, r.draft);
+          }
+          const entries = Array.from(byStudentId.entries()).map(([stuId, draft]) => ({
+            student: students.find((s) => s.id === stuId),
+            existingRecord: existingMap.get(stuId) || null,
+            draft,
+          })).filter((e) => e.student);
+
+          if (entries.length === 0) {
+            showToast(L(lang, 'সংরক্ষণের মতো কোনো সঠিক নম্বর নেই।', 'No valid marks to save.'), 'info');
+            if (saveBtn) saveBtn.disabled = false;
+            return;
+          }
+
+          const res = await saveSubjectMarksBatch({ exam, examSubject, entries, gradingSystem });
+          close();
+          await renderMarksEntryModule(container, { reloadDb: true });
+          showToast(
+            L(
+              lang,
+              `Excel থেকে ${formatNumber(res.saved, numFmt)}টি নম্বর সফলভাবে সংরক্ষণ হয়েছে${res.deleted ? ` (${formatNumber(res.deleted, numFmt)}টি মুছে ফেলা হয়েছে)` : ''}।`,
+              `Saved ${res.saved} mark(s) from Excel${res.deleted ? ` (${res.deleted} cleared)` : ''}.`,
+            ),
+            'success',
+          );
+        } catch (err) {
+          showToast(getErrText(err, lang), 'danger');
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    },
+  });
+}
+
+function openMatrixImportPreviewModal({ container, parsed, ws, exam, examSubjects, students, gradingSystem, lang, numFmt }) {
+  const noLabel = getNoMarkDisplayLabel(getState().prefs, lang);
+  const { matchedSubjects, rows, stats, unmatchedRolls, duplicateRolls } = parsed;
+  const existingMatrixMap = buildExistingMarkMapForMatrix(ws, exam, students, examSubjects);
+  const previewRows = rows.filter((r) => r.student).slice(0, 40);
+  const isLocked = exam.status === 'locked';
+
+  const applyToDraft = (keepBlank) => {
+    let applied = 0;
+    for (const r of rows) {
+      if (!r.student) continue;
+      for (const c of r.cells) {
+        if (!c.evaluation || !c.evaluation.valid) continue;
+        if (c.evaluation.isEmpty && keepBlank) continue;
+        const k = matrixKey(r.student.id, c.examSubject.id);
+        draftByKey.set(k, c.rawValue);
+        markMatrixCellDirty(k);
+        applied += 1;
+      }
+    }
+    return applied;
+  };
+
+  openModal({
+    title: L(lang, 'Excel ইমপোর্ট প্রিভিউ (সকল বিষয়)', 'Excel Import Preview (Class Matrix)'),
+    maxWidth: '880px',
+    bodyHtml: `
+      <div class="stack-md">
+        <div class="mk-imp-stats">
+          <div class="mk-imp-stat"><span>${escapeHtml(L(lang, 'ম্যাচ শিক্ষার্থী', 'Students'))}</span><strong>${escapeHtml(formatNumber(stats.studentsMatched, numFmt))}</strong></div>
+          <div class="mk-imp-stat is-pass"><span>${escapeHtml(L(lang, 'সঠিক ঘর', 'Valid Cells'))}</span><strong>${escapeHtml(formatNumber(stats.validCells, numFmt))}</strong></div>
+          <div class="mk-imp-stat is-abs"><span>${escapeHtml(L(lang, 'অনু. (Ab)', 'Absent (Ab)'))}</span><strong>${escapeHtml(formatNumber(stats.absentCells, numFmt))}</strong></div>
+          <div class="mk-imp-stat is-ex"><span>${escapeHtml(L(lang, `No (${noLabel})`, `No (${noLabel})`))}</span><strong>${escapeHtml(formatNumber(stats.exemptCells, numFmt))}</strong></div>
+          <div class="mk-imp-stat is-err"><span>${escapeHtml(L(lang, 'ভুল ঘর', 'Invalid'))}</span><strong>${escapeHtml(formatNumber(stats.invalidCells, numFmt))}</strong></div>
+        </div>
+
+        <p class="mk-imp-note">
+          ${escapeHtml(L(
+            lang,
+            `ম্যাচ হওয়া বিষয় (${formatNumber(matchedSubjects.length, numFmt)}টি): ${matchedSubjects.map((s) => s.subjectName).join(', ')}`,
+            `Matched subjects (${matchedSubjects.length}): ${matchedSubjects.map((s) => s.subjectName).join(', ')}`,
+          ))}
+        </p>
+
+        ${unmatchedRolls.length > 0 ? `
+          <p class="mk-imp-note is-warn">
+            ${escapeHtml(L(
+              lang,
+              `অচেনা রোল (বাদ যাবে): ${unmatchedRolls.slice(0, 12).join(', ')}${unmatchedRolls.length > 12 ? '...' : ''}`,
+              `Unmatched rolls (skipped): ${unmatchedRolls.slice(0, 12).join(', ')}${unmatchedRolls.length > 12 ? '...' : ''}`,
+            ))}
+          </p>
+        ` : ''}
+        ${duplicateRolls.length > 0 ? `
+          <p class="mk-imp-note is-warn">
+            ${escapeHtml(L(
+              lang,
+              `ডুপ্লিকেট রোল পাওয়া গেছে: ${[...new Set(duplicateRolls)].slice(0, 10).join(', ')} (সর্বশেষ সারি ব্যবহৃত হবে)।`,
+              `Duplicate rolls found: ${[...new Set(duplicateRolls)].slice(0, 10).join(', ')} (last row will be used).`,
+            ))}
+          </p>
+        ` : ''}
+
+        <label class="mk-imp-opt">
+          <input type="checkbox" id="mk-imp-keep-blank" checked />
+          <span>${escapeHtml(L(lang, 'ফাঁকা ঘরগুলো আগের নম্বর অপরিবর্তিত রাখবে (মুছবে না)', 'Keep existing marks unchanged for blank cells'))}</span>
+        </label>
+
+        <div class="mk-imp-table-wrap">
+          <table class="data-table mk-imp-table">
+            <thead>
+              <tr>
+                <th class="col-center">${escapeHtml(L(lang, 'রোল', 'Roll'))}</th>
+                <th>${escapeHtml(L(lang, 'শিক্ষার্থীর নাম', 'Student Name'))}</th>
+                ${matchedSubjects.map((s) => `<th class="col-center">${escapeHtml(s.subjectName)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${previewRows.map((r) => `
+                <tr>
+                  <td class="col-center tabular-nums"><strong>${escapeHtml(r.rawRoll)}</strong></td>
+                  <td>${escapeHtml(displayEntityName(r.student, lang))}</td>
+                  ${r.cells.map((c) => {
+                    if (c.status === 'invalid') {
+                      return `<td class="col-center mk-imp-cell-err" title="${escapeHtml(c.evaluation?.errors?.[0] || '')}">${escapeHtml(c.rawValue || '!')}</td>`;
+                    }
+                    if (c.status === 'blank') return '<td class="col-center text-muted">—</td>';
+                    if (c.status === 'absent') return `<td class="col-center mk-imp-cell-abs">${escapeHtml(L(lang, 'অনু.', 'Ab'))}</td>`;
+                    if (c.status === 'exempt') return `<td class="col-center mk-imp-cell-ex">${escapeHtml(noLabel)}</td>`;
+                    return `<td class="col-center tabular-nums">${escapeHtml(c.rawValue)}</td>`;
+                  }).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${stats.studentsMatched > previewRows.length ? `
+          <p class="mk-imp-note">${escapeHtml(L(lang, `মোট ${formatNumber(stats.studentsMatched, numFmt)} জন শিক্ষার্থীর মধ্যে প্রথম ${formatNumber(previewRows.length, numFmt)} জন দেখানো হয়েছে।`, `Showing first ${previewRows.length} of ${stats.studentsMatched} matched students.`))}</p>
+        ` : ''}
+      </div>
+    `,
+    actionsHtml: `
+      <button type="button" class="btn btn-outline" data-modal-close>${escapeHtml(L(lang, 'বাতিল', 'Cancel'))}</button>
+      <button type="button" class="btn btn-outline" id="mk-imp-apply-btn" ${isLocked || stats.validCells === 0 ? 'disabled' : ''}>
+        ${escapeHtml(L(lang, 'গ্রিডে বসান', 'Load to Grid'))}
+      </button>
+      <button type="button" class="btn btn-primary" id="mk-imp-save-btn" ${isLocked || stats.validCells === 0 ? 'disabled' : ''}>
+        ${icon('check', 'icon-sm')}
+        ${escapeHtml(L(lang, 'সরাসরি সংরক্ষণ করুন', 'Save Now'))}
+      </button>
+    `,
+    onMount: (root, close) => {
+      const keepBlankEl = root.querySelector('#mk-imp-keep-blank');
+      root.querySelector('#mk-imp-apply-btn')?.addEventListener('click', () => {
+        const keepBlank = Boolean(keepBlankEl?.checked);
+        const applied = applyToDraft(keepBlank);
+        close();
+        renderClassMatrixSheet(container, ws, exam, examSubjects, students, gradingSystem);
+        showToast(
+          L(lang, `${formatNumber(applied, numFmt)}টি নম্বর গ্রিডে বসানো হয়েছে — যাচাই করে সংরক্ষণ করুন।`, `Loaded ${applied} cell(s) into the grid. Review and save.`),
+          applied > 0 ? 'success' : 'info',
+        );
+      });
+
+      root.querySelector('#mk-imp-save-btn')?.addEventListener('click', async () => {
+        const keepBlank = Boolean(keepBlankEl?.checked);
+        const saveBtn = root.querySelector('#mk-imp-save-btn');
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          const cellMap = new Map();
+          for (const r of rows) {
+            if (!r.student) continue;
+            for (const c of r.cells) {
+              if (!c.evaluation || !c.evaluation.valid) continue;
+              if (c.evaluation.isEmpty && keepBlank) continue;
+              const k = matrixKey(r.student.id, c.examSubject.id);
+              cellMap.set(k, {
+                dirty: true,
+                student: r.student,
+                examSubject: c.examSubject,
+                existingRecord: existingMatrixMap.get(k) || null,
+                rawValue: c.rawValue,
+              });
+            }
+          }
+          const cells = Array.from(cellMap.values());
+          if (cells.length === 0) {
+            showToast(L(lang, 'সংরক্ষণের মতো কোনো সঠিক নম্বর নেই।', 'No valid marks to save.'), 'info');
+            if (saveBtn) saveBtn.disabled = false;
+            return;
+          }
+
+          const res = await saveClassMatrixMarksBatch({ exam, cells, gradingSystem });
+          close();
+          await renderMarksEntryModule(container, { reloadDb: true });
+          showToast(
+            L(
+              lang,
+              `Excel থেকে ${formatNumber(res.saved, numFmt)}টি নম্বর সফলভাবে সংরক্ষণ হয়েছে${res.deleted ? ` (${formatNumber(res.deleted, numFmt)}টি মুছে ফেলা হয়েছে)` : ''}।`,
+              `Saved ${res.saved} mark(s) from Excel${res.deleted ? ` (${res.deleted} cleared)` : ''}.`,
+            ),
+            'success',
+          );
+        } catch (err) {
+          showToast(getErrText(err, lang), 'danger');
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    },
+  });
+}
+
+async function handleImportExcelFile({ container, file, ws, exam, examSubjects, activeSubject, students, gradingSystem, lang, numFmt }) {
+  if (!file || !exam || exam.status === 'locked') return;
+  if (students.length === 0) {
+    showToast(L(lang, 'আগে শিক্ষার্থী যোগ করুন, তারপর Excel ফাইল ইমপোর্ট করুন।', 'Add students first before importing an Excel file.'), 'warning');
+    return;
+  }
+
+  try {
+    const { aoa } = await readExcelFileToAoa(file);
+    if (entryMode === 'subject' && activeSubject) {
+      const parsed = parseSubjectImportAoa({ aoa, examSubject: activeSubject, students, gradingSystem });
+      if (!parsed.ok) {
+        showToast(L(lang, parsed.errorBn, parsed.errorEn), 'warning');
+        return;
+      }
+      openSubjectImportPreviewModal({ container, parsed, ws, exam, examSubject: activeSubject, students, gradingSystem, lang, numFmt });
+    } else {
+      const parsed = parseMatrixImportAoa({ aoa, examSubjects, students, gradingSystem });
+      if (!parsed.ok) {
+        showToast(L(lang, parsed.errorBn, parsed.errorEn), 'warning');
+        return;
+      }
+      openMatrixImportPreviewModal({ container, parsed, ws, exam, examSubjects, students, gradingSystem, lang, numFmt });
+    }
+  } catch (err) {
+    showToast(getErrText(err, lang), 'danger');
   }
 }
 
@@ -1505,6 +1929,28 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
               ` : ''}
             ` : ''}
           </div>
+
+          <div class="mk-excel-bar">
+            <div class="mk-excel-info">
+              <span class="mk-excel-title">${escapeHtml(L(lang, 'Excel এর মাধ্যমে নম্বর এন্ট্রি', 'Excel Marks Entry'))}</span>
+              <span class="mk-excel-desc">${escapeHtml(L(
+                lang,
+                `নমুনা ফাইল ডাউনলোড করে রোল অনুযায়ী নম্বর, Ab (অনু.) ও No (${getNoMarkDisplayLabel(state.prefs, lang)}) লিখে আপলোড করুন।`,
+                `Download the sample .xlsx template, fill marks / Ab / No (${getNoMarkDisplayLabel(state.prefs, lang)}), then import.`,
+              ))}</span>
+            </div>
+            <div class="mk-excel-actions">
+              <input type="file" id="mk-excel-file-input" accept=".xlsx,.xls,.csv,.ods" hidden />
+              <button type="button" class="btn btn-outline btn-sm mk-excel-btn" id="mk-excel-template-btn" ${examSubjects.length === 0 ? 'disabled' : ''}>
+                ${icon('download', 'icon-sm')}
+                ${escapeHtml(L(lang, 'নমুনা ডাউনলোড', 'Download Sample'))}
+              </button>
+              <button type="button" class="btn btn-primary btn-sm mk-excel-btn" id="mk-excel-import-btn" ${isLocked || examSubjects.length === 0 ? 'disabled' : ''}>
+                ${icon('upload', 'icon-sm')}
+                ${escapeHtml(L(lang, 'Excel ইমপোর্ট', 'Import Excel'))}
+              </button>
+            </div>
+          </div>
         </div>
 
         ${isLocked ? `
@@ -1544,6 +1990,34 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
   });
   container.querySelector('#mk-add-stu-btn')?.addEventListener('click', () => openQuickStudentModal(container, ws, exam));
   container.querySelector('#mk-print-btn')?.addEventListener('click', () => window.print());
+
+  container.querySelector('#mk-excel-template-btn')?.addEventListener('click', () => {
+    handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubject, students, lang });
+  });
+
+  const excelFileInput = container.querySelector('#mk-excel-file-input');
+  container.querySelector('#mk-excel-import-btn')?.addEventListener('click', () => {
+    if (!excelFileInput || isLocked || examSubjects.length === 0) return;
+    excelFileInput.value = '';
+    excelFileInput.click();
+  });
+  excelFileInput?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await handleImportExcelFile({
+      container,
+      file,
+      ws,
+      exam,
+      examSubjects,
+      activeSubject,
+      students,
+      gradingSystem,
+      lang,
+      numFmt,
+    });
+    excelFileInput.value = '';
+  });
 
   container.querySelectorAll('[data-mk-mode]').forEach((btn) => {
     btn.addEventListener('click', async () => {

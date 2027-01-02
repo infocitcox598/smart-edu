@@ -2306,6 +2306,162 @@ html[data-theme="dark"] .acad-tab.is-active {
   }
 }
 
+/* Marks Entry — Excel Template & Import Bar */
+.mk-excel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface-alt);
+}
+
+.mk-excel-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mk-excel-title {
+  font-family: var(--font-heading);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mk-excel-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.mk-excel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.mk-excel-btn {
+  white-space: nowrap;
+}
+
+/* Excel Import Preview Modal */
+.mk-imp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 8px;
+}
+
+.mk-imp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-alt);
+  text-align: center;
+}
+
+.mk-imp-stat span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.mk-imp-stat strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-imp-stat.is-pass strong { color: var(--color-success, #15803D); }
+.mk-imp-stat.is-abs strong { color: #B45309; }
+.mk-imp-stat.is-ex strong { color: var(--text-secondary); }
+.mk-imp-stat.is-err strong { color: var(--color-danger, #DC2626); }
+
+[data-theme="dark"] .mk-imp-stat.is-abs strong { color: #FBBF24; }
+
+.mk-imp-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.mk-imp-note.is-warn {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+  color: #92400E;
+}
+
+[data-theme="dark"] .mk-imp-note.is-warn {
+  color: #FDE68A;
+  background: rgba(217, 119, 6, 0.16);
+}
+
+.mk-imp-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.mk-imp-opt input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-royal);
+}
+
+.mk-imp-table-wrap {
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+}
+
+.mk-imp-table {
+  font-size: 0.84rem;
+}
+
+.mk-imp-row-muted {
+  opacity: 0.65;
+}
+
+.mk-imp-row-err,
+.mk-imp-cell-err {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.mk-imp-cell-abs {
+  background: rgba(217, 119, 6, 0.12);
+  color: #B45309;
+  font-weight: 600;
+}
+
+.mk-imp-cell-ex {
+  background: rgba(100, 116, 139, 0.12);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+[data-theme="dark"] .mk-imp-cell-abs {
+  color: #FBBF24;
+}
+
 /* ==========================================
    SUBJECTS MANAGEMENT CATALOG
    ========================================== */
