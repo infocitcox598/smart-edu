@@ -128,3 +128,28 @@ test('DEFAULT_TRANSCRIPT_OPTS hides Institution, Centre, and Registration by def
   assert.equal(normalized.transcriptLang, 'bn');
   assert.ok(TRANSCRIPT_THEMES.navy && TRANSCRIPT_THEMES.emerald && TRANSCRIPT_THEMES.gold);
 });
+
+test('buildTranscriptModel excludes individual status=exempt (Hifz/No) subjects from main and additional rows with continuous serials', () => {
+  const row = {
+    gpa: 4.5,
+    status: 'passed',
+    subjects: [
+      { examSubjectId: 'es1', subjectId: 's1', name: 'Bangla', obtained: 80, fullMarks: 100, grade: 'A+', gp: 5, passed: true, status: 'present', excluded: false },
+      { examSubjectId: 'es2', subjectId: 's2', name: 'Hifz', obtained: null, fullMarks: 100, grade: '-', gp: null, passed: true, status: 'exempt', excluded: false },
+      { examSubjectId: 'es3', subjectId: 's3', name: 'English', obtained: 70, fullMarks: 100, grade: 'A', gp: 4, passed: true, status: 'present', excluded: false },
+    ],
+  };
+  const masterSubjects = [
+    { id: 's1', nameEn: 'Bangla', nameBn: 'বাংলা', subjectType: 'compulsory' },
+    { id: 's2', nameEn: 'Hifz', nameBn: 'হিফজ', subjectType: 'compulsory' },
+    { id: 's3', nameEn: 'English', nameBn: 'ইংরেজি', subjectType: 'compulsory' },
+  ];
+  const model = buildTranscriptModel({ row, examSubjects: [], masterSubjects, gradingSystem: STD_SYSTEM });
+  assert.equal(model.mainSubjects.length, 2);
+  assert.equal(model.additionalSubjects.length, 0);
+  assert.equal(model.excludedSubjects.length, 1);
+  assert.deepEqual(model.mainSubjects.map((s) => s.nameEn), ['Bangla', 'English']);
+  assert.deepEqual(model.mainSubjects.map((s) => s.sl), [1, 2]);
+  assert.equal(model.gpaWithoutAdditionalText, '4.50');
+  assert.equal(model.finalGpaText, '4.50');
+});

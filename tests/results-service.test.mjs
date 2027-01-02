@@ -6,6 +6,7 @@ import {
   computeExamResults,
   buildResultsCsv,
   findResultByRoll,
+  groupResultsByClassForSheet,
 } from '../js/modules/results/results-service.js';
 
 const STD_SYSTEM = {
@@ -232,4 +233,26 @@ test('findResultByRoll matches Bengali digits, English digits, and leading zeros
   assert.equal(findResultByRoll(rows, '10')?.studentId, 'stu_10');
   assert.equal(findResultByRoll(rows, '99'), null);
   assert.equal(findResultByRoll(rows, '   '), null);
+});
+
+test('groupResultsByClassForSheet groups rows by configured class order and sorts each class by numeric roll', () => {
+  const classes = [
+    { id: 'c2', nameBn: 'সপ্তম', nameEn: 'Seven', order: 2 },
+    { id: 'c1', nameBn: 'ষষ্ঠ', nameEn: 'Six', order: 1 },
+  ];
+  const rows = [
+    { studentId: 's1', roll: '10', student: { classId: 'c1', roll: '10' } },
+    { studentId: 's2', roll: '02', student: { classId: 'c1', roll: '02' } },
+    { studentId: 's3', roll: '5', student: { classId: 'c2', roll: '5' } },
+    { studentId: 's4', roll: '1', student: { classId: 'c2', roll: '1' } },
+  ];
+
+  const grouped = groupResultsByClassForSheet(rows, classes, 'bn');
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].classId, 'c1');
+  assert.equal(grouped[0].className, 'ষষ্ঠ');
+  assert.deepEqual(grouped[0].rows.map((r) => r.studentId), ['s2', 's1']);
+  assert.equal(grouped[1].classId, 'c2');
+  assert.equal(grouped[1].className, 'সপ্তম');
+  assert.deepEqual(grouped[1].rows.map((r) => r.studentId), ['s4', 's3']);
 });

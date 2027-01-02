@@ -123,7 +123,7 @@ export function buildTranscriptModel({
       gpFormatted: sr.gp !== null && sr.gp !== undefined ? formatCompactGp(sr.gp) : '-',
     };
 
-    if (sr.excluded) {
+    if (sr.excluded || sr.status === 'exempt') {
       excludedSubjects.push(item);
     } else if (isOptional) {
       additionalSubjects.push(item);

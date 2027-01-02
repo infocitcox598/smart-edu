@@ -366,6 +366,46 @@ export function findResultByRoll(rows, rollQuery) {
   }) || null;
 }
 
+/**
+ * Groups result rows by classId (preserving configured class order) and sorts each
+ * class group by numeric roll for printable A4 portrait class-wise result sheets.
+ */
+export function groupResultsByClassForSheet(rows = [], classes = [], lang = 'bn') {
+  const classIndexMap = new Map();
+  const classObjMap = new Map();
+  classes.forEach((c, idx) => {
+    classIndexMap.set(c.id, Number.isFinite(Number(c.order)) ? Number(c.order) : idx);
+    classObjMap.set(c.id, c);
+  });
+
+  const bucket = new Map();
+  for (const row of rows) {
+    const classId = row?.student?.classId || '';
+    if (!bucket.has(classId)) bucket.set(classId, []);
+    bucket.get(classId).push(row);
+  }
+
+  const groups = [];
+  for (const [classId, groupRows] of bucket.entries()) {
+    const cls = classObjMap.get(classId) || null;
+    const className = cls
+      ? (lang === 'bn' ? (cls.nameBn || cls.name || cls.nameEn || '—') : (cls.nameEn || cls.name || cls.nameBn || '—'))
+      : (lang === 'bn' ? 'সকল শ্রেণি' : 'All Classes');
+    const sortedRows = [...groupRows].sort((a, b) =>
+      compareStudentsByRoll(a.student || { roll: a.roll }, b.student || { roll: b.roll }),
+    );
+    groups.push({
+      classId,
+      className,
+      order: classIndexMap.has(classId) ? classIndexMap.get(classId) : 99999,
+      rows: sortedRows,
+    });
+  }
+
+  groups.sort((a, b) => a.order - b.order || String(a.className).localeCompare(String(b.className), 'bn'));
+  return groups;
+}
+
 /* ==========================================
    INDEXEDDB WORKSPACE & PERSISTENCE
    ========================================== */

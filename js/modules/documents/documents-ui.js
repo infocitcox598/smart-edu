@@ -210,7 +210,7 @@ function renderAcademicTranscriptHtml({
   const showMeritRow = meritEnabled && opts.showMerit !== false;
 
   const mainCount = model.mainSubjects.length;
-  const totalBodyRows = mainCount + (model.hasAdditional ? 1 + model.additionalSubjects.length : 0) + model.excludedSubjects.length;
+  const totalBodyRows = mainCount + (model.hasAdditional ? 1 + model.additionalSubjects.length : 0);
   const finalStatusPassed = row.status === 'passed';
   const finalStatusText = row.status === 'passed'
     ? (isBn ? 'উত্তীর্ণ' : 'PASSED')
@@ -475,17 +475,6 @@ function renderAcademicTranscriptHtml({
                     </tr>
                   `).join('')}
                 ` : ''}
-
-                ${model.excludedSubjects.map((s) => `
-                  <tr class="at-excl-row">
-                    <td class="at-td-center">${escapeHtml(isBn ? formatNumber(s.sl, 'bn') : String(s.sl))}</td>
-                    <td class="at-td-sub">${renderSubName(s)} <span class="at-excl-tag">(${escapeHtml(labels.hifzNote)})</span></td>
-                    ${showMarks ? `<td class="at-td-center">${s.obtained !== null ? escapeHtml(`${formatNumber(s.obtained, fmt)}/${formatNumber(s.fullMarks, fmt)}`) : '—'}</td>` : ''}
-                    <td class="at-td-center">${escapeHtml(s.grade || '-')}</td>
-                    <td class="at-td-center">${escapeHtml(s.gpFormatted)}</td>
-                    ${model.hasAdditional ? '<td class="at-td-center">—</td>' : ''}
-                  </tr>
-                `).join('')}
               </tbody>
             </table>
           </div>

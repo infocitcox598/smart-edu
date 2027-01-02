@@ -15,7 +15,6 @@ import {
   showToast,
 } from '../../core/utilities.js';
 import { getInstitutionDisplayName } from '../../core/i18n.js';
-import { getNoMarkDisplayLabel } from '../../core/storage.js';
 import { navigate } from '../../router.js';
 import { getState, formatPrefs } from '../../state.js';
 import { STANDARD_GRADING_ID } from '../grading/grading-service.js';
@@ -25,9 +24,10 @@ import {
   publishExamResults,
   buildResultsCsv,
   findResultByRoll,
+  groupResultsByClassForSheet,
 } from './results-service.js';
 
-let activeTab = 'sheet'; // 'sheet' | 'merit' | 'search'
+let activeTab = 'sheet'; // 'sheet' | 'summary' | 'merit' | 'search'
 let selectedExamId = '';
 let filterClassId = '';
 let filterSectionId = '';
@@ -135,6 +135,19 @@ function downloadCsvFile(csvText, fileName) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function printA4SummarySheets() {
+  document.body.classList.add('has-a4-summary-print');
+  const cleanup = () => {
+    document.body.classList.remove('has-a4-summary-print');
+  };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(() => {
+    window.print();
+  }, 60);
+  // Fallback cleanup in case afterprint does not fire on some WebViews
+  setTimeout(cleanup, 4000);
+}
+
 function renderMarksheetCardHtml({ row, exam, ws, gradingSystem, meritRankEnabled, institution, lang, numFmt, prefs }) {
   const instName = getInstitutionDisplayName(institution, lang, prefs.instDisplay);
   const logoSrc = isSafeImageDataUrl(institution?.logoDataUrl) ? institution.logoDataUrl : './assets/icons/icon-96.png';
@@ -144,9 +157,7 @@ function renderMarksheetCardHtml({ row, exam, ws, gradingSystem, meritRankEnable
   const grpMap = new Map(ws.groups.map((g) => [g.id, displayEntityName(g, lang)]));
   const yearMap = new Map(ws.academicYears.map((y) => [y.id, y.name]));
 
-  const hasHifzExcluded = row.subjects.some((s) => s.excluded);
-  const hasNoExempt = row.subjects.some((s) => s.status === 'exempt');
-  const noLabel = getNoMarkDisplayLabel(getState().prefs, lang);
+  const visibleSubjects = (row.subjects || []).filter((sr) => !sr.excluded && sr.status !== 'exempt');
 
   return `
     <article class="res-marksheet">
@@ -189,19 +200,18 @@ function renderMarksheetCardHtml({ row, exam, ws, gradingSystem, meritRankEnable
             </tr>
           </thead>
           <tbody>
-            ${row.subjects.map((sr) => `
-              <tr class="${sr.excluded ? 'is-exempt-row' : ''}">
+            ${visibleSubjects.map((sr) => `
+              <tr>
                 <td>
                   <strong>${escapeHtml(sr.name)}</strong>
                   ${sr.code ? `<span class="sub-code-tag">${escapeHtml(sr.code)}</span>` : ''}
-                  ${sr.excluded ? `<span class="mk-pill is-exempt" style="margin-left:4px;">${escapeHtml(L(lang, 'হিফজ বাদ', 'Excl.'))}</span>` : ''}
                 </td>
                 <td class="col-num tabular-nums">${escapeHtml(formatNumber(sr.fullMarks, numFmt))}</td>
                 <td class="col-num tabular-nums">${sr.written !== null ? escapeHtml(formatNumber(sr.written, numFmt)) : '—'}</td>
                 <td class="col-num tabular-nums">${sr.mcq !== null ? escapeHtml(formatNumber(sr.mcq, numFmt)) : '—'}</td>
                 <td class="col-num tabular-nums">${sr.practical !== null ? escapeHtml(formatNumber(sr.practical, numFmt)) : '—'}</td>
-                <td class="col-num tabular-nums"><strong>${sr.status === 'absent' ? escapeHtml(L(lang, 'অনু.', 'Ab')) : sr.status === 'exempt' ? escapeHtml(noLabel) : sr.obtained !== null ? escapeHtml(formatNumber(sr.obtained, numFmt)) : '—'}</strong></td>
-                <td class="col-center"><span class="mk-grade-badge ${gradeBadgeClass(sr.grade, sr.status)}">${escapeHtml(sr.status === 'exempt' ? noLabel : sr.status === 'absent' ? L(lang, 'অনু.', 'Ab') : sr.grade)}</span></td>
+                <td class="col-num tabular-nums"><strong>${sr.status === 'absent' ? escapeHtml(L(lang, 'অনু.', 'Ab')) : sr.obtained !== null ? escapeHtml(formatNumber(sr.obtained, numFmt)) : '—'}</strong></td>
+                <td class="col-center"><span class="mk-grade-badge ${gradeBadgeClass(sr.grade, sr.status)}">${escapeHtml(sr.status === 'absent' ? L(lang, 'অনু.', 'Ab') : sr.grade)}</span></td>
                 <td class="col-num tabular-nums">${sr.gp !== null ? escapeHtml(Number(sr.gp).toFixed(2)) : '—'}</td>
               </tr>
             `).join('')}
@@ -237,13 +247,6 @@ function renderMarksheetCardHtml({ row, exam, ws, gradingSystem, meritRankEnable
           <div>${statusPillHtml(row.status, lang)}</div>
         </div>
       </section>
-
-      ${hasHifzExcluded ? `
-        <p class="res-ms-note">* ${escapeHtml(L(lang, '“হিফজ বাদ” চিহ্নিত বিষয় মোট নম্বর, গড়, GPA ও মেধাক্রমের গণনায় অন্তর্ভুক্ত হয়নি।', 'Subjects marked excluded (Hifz NO) are not counted in totals, GPA, or merit rank.'))}</p>
-      ` : ''}
-      ${hasNoExempt ? `
-        <p class="res-ms-note">* ${escapeHtml(L(lang, `“${noLabel}” চিহ্নিত বিষয় বাদ দিয়ে বাকি বিষয়গুলোর ভিত্তিতে ফলাফল হিসাব করা হয়েছে।`, `Subjects marked “${noLabel}” are excluded from totals, average, GPA, and merit rank.`))}</p>
-      ` : ''}
 
       <footer class="res-ms-footer">
         <div class="res-ms-sign-box">
@@ -362,6 +365,118 @@ function renderTabBody(container, ws, exam, computed, gradingSystem) {
 
   const classMap = new Map(ws.classes.map((c) => [c.id, displayEntityName(c, lang)]));
   const secMap = new Map(ws.sections.map((s) => [s.id, displayEntityName(s, lang)]));
+  const yearMap = new Map(ws.academicYears.map((y) => [y.id, y.name]));
+
+  if (activeTab === 'summary') {
+    const visibleRows = computed.rows.filter((r) => !filterSectionId || r.student?.sectionId === filterSectionId);
+    const classGroups = groupResultsByClassForSheet(visibleRows, ws.classes, lang);
+    const instName = getInstitutionDisplayName(state.institution, lang, prefs.instDisplay);
+    const instAddress = String(state.institution?.address || '').trim();
+    const logoSrc = isSafeImageDataUrl(state.institution?.logoDataUrl) ? state.institution.logoDataUrl : '';
+    const sigSrc = isSafeImageDataUrl(state.institution?.signatureDataUrl) ? state.institution.signatureDataUrl : '';
+    const examName = `${displayEntityName(exam, lang)}${yearMap.get(exam.academicYearId) ? ` — ${yearMap.get(exam.academicYearId)}` : ''}`;
+    const sectionLabel = filterSectionId ? (secMap.get(filterSectionId) || '') : '';
+
+    host.innerHTML = `
+      <div class="stack-md">
+        <div class="card no-print res-a4-toolbar">
+          <div class="res-a4-toolbar-info">
+            <strong>${escapeHtml(L(lang, 'শিক্ষার্থীদের ফলাফল বিবরণী (A4 Portrait)', 'Class-wise Result Summary Sheet (A4 Portrait)'))}</strong>
+            <span class="acad-subtext">${escapeHtml(L(
+              lang,
+              `মোট ${formatNumber(classGroups.length, numFmt)}টি শ্রেণি · ${formatNumber(visibleRows.length, numFmt)} জন শিক্ষার্থী`,
+              `${classGroups.length} class sheet(s) · ${visibleRows.length} student(s)`,
+            ))}</span>
+          </div>
+          <button type="button" class="btn btn-primary" id="res-a4-print-btn" ${visibleRows.length === 0 ? 'disabled' : ''}>
+            ${icon('fileText', 'icon-sm')}
+            ${escapeHtml(L(lang, 'প্রিন্ট / PDF (A4)', 'Print / PDF (A4)'))}
+          </button>
+        </div>
+
+        ${visibleRows.length === 0 ? `
+          <div class="card">
+            <div class="empty-state" style="padding:36px 16px;">
+              <div class="empty-state-title">${escapeHtml(L(lang, 'এই ফিল্টারে কোনো ফলাফল নেই', 'No results match this filter'))}</div>
+            </div>
+          </div>
+        ` : `
+          <div class="res-a4-viewport">
+            <div class="res-a4-pages">
+              ${classGroups.map((grp) => {
+                const passedCount = grp.rows.filter((r) => r.status === 'passed').length;
+                const failedCount = grp.rows.filter((r) => r.status === 'failed').length;
+                const absentCount = grp.rows.filter((r) => r.status === 'absent').length;
+                const classHeading = `${grp.className}${sectionLabel ? ` (${sectionLabel})` : ''}`;
+                return `
+                  <article class="res-a4-sheet">
+                    <header class="res-a4-header">
+                      ${logoSrc ? `<img src="${logoSrc}" alt="${escapeHtml(instName)}" class="res-a4-logo" />` : ''}
+                      <h2 class="res-a4-inst">${escapeHtml(instName)}</h2>
+                      ${instAddress ? `<div class="res-a4-address">${escapeHtml(instAddress)}</div>` : ''}
+                      <div class="res-a4-exam">${escapeHtml(examName)}</div>
+                      <div class="res-a4-meta-bar">
+                        <span><strong>${escapeHtml(L(lang, 'ফলাফল বিবরণী', 'Result Summary Sheet'))}</strong></span>
+                        <span>${escapeHtml(L(lang, 'শ্রেণি:', 'Class:'))} <strong>${escapeHtml(classHeading)}</strong></span>
+                      </div>
+                    </header>
+
+                    <table class="res-a4-table">
+                      <thead>
+                        <tr>
+                          <th class="col-center" style="width:12%;">${escapeHtml(L(lang, 'রোল', 'Roll'))}</th>
+                          <th style="width:44%;">${escapeHtml(L(lang, 'শিক্ষার্থীর নাম', 'Student Name'))}</th>
+                          <th class="col-center" style="width:16%;">${escapeHtml(L(lang, 'মোট নম্বর', 'Total Marks'))}</th>
+                          <th class="col-center" style="width:14%;">${escapeHtml(L(lang, 'জিপিএ', 'GPA'))}</th>
+                          <th class="col-center" style="width:14%;">${escapeHtml(L(lang, 'গ্রেড', 'Grade'))}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${grp.rows.map((r) => `
+                          <tr>
+                            <td class="col-center tabular-nums"><strong>${escapeHtml(formatNumber(r.roll, numFmt).replace(/,/g, ''))}</strong></td>
+                            <td>${escapeHtml(displayEntityName(r.student, lang))}</td>
+                            <td class="col-center tabular-nums">${r.totalMarks !== null ? escapeHtml(formatNumber(r.totalMarks, numFmt)) : '—'}</td>
+                            <td class="col-center tabular-nums">${r.gpa !== null ? escapeHtml(Number(r.gpa).toFixed(2)) : '—'}</td>
+                            <td class="col-center"><strong>${escapeHtml(r.letterGrade || '—')}</strong></td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+
+                    <div class="res-a4-stats">
+                      <span>${escapeHtml(L(lang, 'মোট শিক্ষার্থী:', 'Total:'))} <strong class="tabular-nums">${escapeHtml(formatNumber(grp.rows.length, numFmt))}</strong></span>
+                      <span>${escapeHtml(L(lang, 'উত্তীর্ণ:', 'Passed:'))} <strong class="tabular-nums">${escapeHtml(formatNumber(passedCount, numFmt))}</strong></span>
+                      <span>${escapeHtml(L(lang, 'অকৃতকার্য:', 'Failed:'))} <strong class="tabular-nums">${escapeHtml(formatNumber(failedCount, numFmt))}</strong></span>
+                      <span>${escapeHtml(L(lang, 'অনুপস্থিত:', 'Absent:'))} <strong class="tabular-nums">${escapeHtml(formatNumber(absentCount, numFmt))}</strong></span>
+                    </div>
+
+                    <footer class="res-a4-footer">
+                      <div class="res-a4-sign">
+                        <div class="res-a4-sign-space"></div>
+                        <div class="res-a4-sign-line"></div>
+                        <span>${escapeHtml(L(lang, 'শ্রেণি শিক্ষকের স্বাক্ষর', 'Class Teacher'))}</span>
+                      </div>
+                      <div class="res-a4-sign">
+                        ${sigSrc ? `<img src="${sigSrc}" alt="Signature" class="res-a4-sig-img" />` : '<div class="res-a4-sign-space"></div>'}
+                        <div class="res-a4-sign-line"></div>
+                        <span>${escapeHtml(L(lang, 'প্রধান শিক্ষকের স্বাক্ষর', 'Principal / Headteacher'))}</span>
+                      </div>
+                    </footer>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `}
+      </div>
+    `;
+
+    host.querySelector('#res-a4-print-btn')?.addEventListener('click', () => {
+      printA4SummarySheets();
+    });
+    return;
+  }
 
   if (activeTab === 'sheet') {
     const q = searchQuery.trim().toLowerCase();
@@ -699,6 +814,10 @@ export async function renderResultsWorkspace(container, { reloadDb = true } = {}
               ${icon('clipboardList', 'icon-sm')}
               ${escapeHtml(L(lang, 'ফলাফল তালিকা', 'Result Sheet'))}
             </button>
+            <button type="button" class="mk-mode-tab ${activeTab === 'summary' ? 'is-active' : ''}" data-res-tab="summary">
+              ${icon('fileText', 'icon-sm')}
+              ${escapeHtml(L(lang, 'ফলাফল বিবরণী (A4)', 'Summary Sheet (A4)'))}
+            </button>
             <button type="button" class="mk-mode-tab ${activeTab === 'merit' ? 'is-active' : ''}" data-res-tab="merit">
               ${icon('award', 'icon-sm')}
               ${escapeHtml(L(lang, 'মেধাক্রম', 'Merit List'))}
@@ -766,7 +885,10 @@ export async function renderResultsWorkspace(container, { reloadDb = true } = {}
 
   container.querySelector('#res-goto-exams')?.addEventListener('click', () => navigate('exams'));
   container.querySelector('#res-goto-marks')?.addEventListener('click', () => navigate('marks'));
-  container.querySelector('#res-print-btn')?.addEventListener('click', () => window.print());
+  container.querySelector('#res-print-btn')?.addEventListener('click', () => {
+    if (activeTab === 'summary') printA4SummarySheets();
+    else window.print();
+  });
 
   container.querySelector('#res-csv-btn')?.addEventListener('click', () => {
     if (!computed || computed.rows.length === 0) return;

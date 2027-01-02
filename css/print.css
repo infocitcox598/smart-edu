@@ -80,4 +80,49 @@
     color: #000000 !important;
     text-decoration: none !important;
   }
+
+  /* A4 Portrait Class-wise Result Summary Sheet */
+  body.has-a4-summary-print .res-a4-viewport {
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    border: none !important;
+  }
+
+  body.has-a4-summary-print .res-a4-pages {
+    gap: 0 !important;
+  }
+
+  body.has-a4-summary-print .res-a4-sheet {
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  body.has-a4-summary-print .res-a4-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  body.has-a4-summary-print .res-a4-table thead {
+    display: table-header-group;
+  }
+
+  body.has-a4-summary-print .res-a4-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.has-a4-summary-print .res-a4-footer {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }
