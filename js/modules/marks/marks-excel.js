@@ -1,40 +1,83 @@
 /**
  * Smart Edu — SheetJS (.xlsx / .xls / .csv) Browser I/O Adapter for Marks Entry
- * Lazily preloads SheetJS when Marks Entry opens so:
- *  - App startup stays instant (never blocks boot screen)
- *  - Clicking "Download Sample" fires Blob <a download> synchronously inside the tap gesture
- *    (critical for mobile Chrome, iOS Safari, and Android WebView!)
+ * Loads the self-hosted classic script ./assets/vendor/xlsx.core.min.js on demand
+ * so there are ZERO bare module specifiers ("xlsx") — works identically in Vite dev,
+ * production builds, GitHub Pages, Android WebView, and 100% offline PWA mode.
  */
 
 import { aoaToCsvUtf8Bom } from './marks-excel-service.js';
 
+const XLSX_SCRIPT_URL = './assets/vendor/xlsx.core.min.js';
 let cachedXlsx = null;
-let xlsxModulePromise = null;
+let xlsxLoadPromise = null;
 
-function resolveXlsxNamespace(mod) {
-  if (mod?.utils && (mod?.write || mod?.read)) return mod;
-  if (mod?.default?.utils && (mod?.default?.write || mod?.default?.read)) return mod.default;
-  return mod?.default || mod;
+function getGlobalXlsx() {
+  if (typeof window !== 'undefined' && window.XLSX?.utils && window.XLSX?.write) {
+    return window.XLSX;
+  }
+  if (typeof globalThis !== 'undefined' && globalThis.XLSX?.utils && globalThis.XLSX?.write) {
+    return globalThis.XLSX;
+  }
+  return null;
 }
 
 export function preloadXlsx() {
-  if (cachedXlsx) return Promise.resolve(cachedXlsx);
-  if (!xlsxModulePromise) {
-    xlsxModulePromise = import('xlsx')
-      .then((mod) => {
-        const resolved = resolveXlsxNamespace(mod);
-        if (!resolved?.utils || !resolved?.write) {
-          throw new Error('SheetJS module did not expose expected utils/write exports.');
-        }
-        cachedXlsx = resolved;
-        return resolved;
-      })
-      .catch((err) => {
-        xlsxModulePromise = null;
-        throw err;
-      });
+  const existing = getGlobalXlsx();
+  if (existing) {
+    cachedXlsx = existing;
+    return Promise.resolve(existing);
   }
-  return xlsxModulePromise;
+  if (cachedXlsx) return Promise.resolve(cachedXlsx);
+
+  if (!xlsxLoadPromise) {
+    xlsxLoadPromise = new Promise((resolve, reject) => {
+      if (typeof document === 'undefined') {
+        reject(new Error('Document is not available to load Excel engine.'));
+        return;
+      }
+
+      const existingScript = document.querySelector('script[data-smartedu-xlsx]');
+      if (existingScript) {
+        existingScript.addEventListener('load', () => {
+          const lib = getGlobalXlsx();
+          if (lib) {
+            cachedXlsx = lib;
+            resolve(lib);
+          } else {
+            xlsxLoadPromise = null;
+            reject(new Error('Excel engine loaded without window.XLSX.'));
+          }
+        }, { once: true });
+        existingScript.addEventListener('error', () => {
+          xlsxLoadPromise = null;
+          reject(new Error('Failed to load Excel engine script.'));
+        }, { once: true });
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.src = XLSX_SCRIPT_URL;
+      script.async = true;
+      script.setAttribute('data-smartedu-xlsx', '1');
+      script.onload = () => {
+        const lib = getGlobalXlsx();
+        if (lib) {
+          cachedXlsx = lib;
+          resolve(lib);
+        } else {
+          xlsxLoadPromise = null;
+          reject(new Error('Excel engine loaded without window.XLSX.'));
+        }
+      };
+      script.onerror = () => {
+        xlsxLoadPromise = null;
+        script.remove();
+        reject(new Error('Failed to load local Excel library.'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return xlsxLoadPromise;
 }
 
 function triggerBlobDownload(blob, filename) {
@@ -75,8 +118,10 @@ function buildWorkbookBlob(XLSX, sheets) {
  */
 export function downloadMarksExcelWorkbook({ filename, sheets }) {
   const safeName = filename || 'smart-edu-marks.xlsx';
-  if (cachedXlsx) {
-    const blob = buildWorkbookBlob(cachedXlsx, sheets);
+  const ready = cachedXlsx || getGlobalXlsx();
+  if (ready) {
+    cachedXlsx = ready;
+    const blob = buildWorkbookBlob(ready, sheets);
     triggerBlobDownload(blob, safeName);
     return Promise.resolve({ format: 'xlsx', filename: safeName });
   }
@@ -89,7 +134,7 @@ export function downloadMarksExcelWorkbook({ filename, sheets }) {
 
 /**
  * Emergency fallback: downloads an Excel-compatible UTF-8 BOM CSV file if .xlsx
- * cannot load (e.g. offline before SheetJS chunk was ever loaded).
+ * cannot load (e.g. offline before first asset load).
  */
 export function downloadMarksCsvFallback({ filename, aoa }) {
   const csvName = String(filename || 'smart-edu-marks.csv').replace(/\.xlsx?$/i, '') + '.csv';

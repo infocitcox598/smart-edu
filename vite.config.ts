@@ -40,7 +40,7 @@ function copySmartEduAssets() {
         }
       }
 
-      const dirs = ['assets/icons', 'assets/images', 'assets/fonts', 'src/assets'];
+      const dirs = ['assets/icons', 'assets/images', 'assets/fonts', 'assets/vendor', 'src/assets'];
       for (const dir of dirs) {
         const srcDir = path.resolve(import.meta.dirname, dir);
         const destDir = path.resolve(distDir, dir);
@@ -57,7 +57,7 @@ export default defineConfig(() => {
     base: './',
     plugins: [react(), tailwindcss(), copySmartEduAssets()],
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react', 'xlsx'],
+      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],
