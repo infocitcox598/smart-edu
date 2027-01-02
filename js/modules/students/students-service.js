@@ -360,6 +360,77 @@ export async function bulkImportStudents(entries, { academicYearId = '', classId
 }
 
 /**
+ * Atomically imports full validated student profiles (e.g. from Excel/CSV upload).
+ * Skips invalid entries, duplicate (year, class, section, roll), and duplicate studentCode.
+ */
+export async function bulkImportStudentProfiles(profiles, defaultScope = {}) {
+  if (!Array.isArray(profiles) || profiles.length === 0) {
+    throw makeErr('REQUIRED', 'আপলোড করার মতো কোনো সঠিক শিক্ষার্থী নেই।', 'No valid student profiles to import.');
+  }
+
+  const all = await db.getAll('students');
+  const working = [...all];
+  const toInsert = [];
+  let skipped = 0;
+  const now = new Date().toISOString();
+
+  for (const raw of profiles) {
+    let clean;
+    try {
+      clean = validateStudentPayload({
+        ...raw,
+        academicYearId: raw?.academicYearId ?? defaultScope.academicYearId ?? '',
+        classId: raw?.classId ?? defaultScope.classId ?? '',
+        sectionId: raw?.sectionId ?? defaultScope.sectionId ?? '',
+        groupId: raw?.groupId ?? defaultScope.groupId ?? '',
+      });
+    } catch {
+      skipped += 1;
+      continue;
+    }
+
+    if (findDuplicateStudentRoll(working, clean)) {
+      skipped += 1;
+      continue;
+    }
+    if (clean.studentCode && findDuplicateStudentCode(working, clean.studentCode)) {
+      skipped += 1;
+      continue;
+    }
+
+    const stu = {
+      id: generateId('stu'),
+      ...clean,
+      createdAt: now,
+      updatedAt: now,
+    };
+    working.push(stu);
+    toInsert.push(stu);
+  }
+
+  if (toInsert.length === 0) {
+    throw makeErr(
+      'DUPLICATE',
+      'সবগুলো শিক্ষার্থীর রোল বা আইডি ইতিমধ্যে বিদ্যমান রয়েছে।',
+      'All provided student rolls or IDs already exist.',
+    );
+  }
+
+  await db.runTransaction('students', 'readwrite', async (tx) => {
+    const store = tx.objectStore('students');
+    for (const rec of toInsert) store.add(rec);
+  });
+
+  await logActivity(
+    ACTIVITY_TYPES.STUDENTS_UPDATED,
+    `Excel imported ${toInsert.length} student profile(s).`,
+    { entity: 'student', added: toInsert.length, skipped },
+  );
+
+  return { added: toInsert.length, skipped };
+}
+
+/**
  * Promotes selected students atomically to a target year, class, section, and group.
  * Refuses colliding rolls in target scope and preserves all historical marks/result links.
  */

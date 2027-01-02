@@ -25,9 +25,20 @@ import {
   loadStudentsWorkspace,
   saveStudent,
   bulkImportStudents,
+  bulkImportStudentProfiles,
   promoteStudents,
   deleteStudent,
 } from './students-service.js';
+import {
+  buildStudentsTemplateSheets,
+  parseStudentsImportAoa,
+} from './students-excel-service.js';
+import {
+  preloadXlsx,
+  downloadMarksExcelWorkbook,
+  downloadMarksCsvFallback,
+  readExcelFileToAoa,
+} from '../marks/marks-excel.js';
 
 const PAGE_SIZE = 50;
 
@@ -114,6 +125,325 @@ function downloadCsvFile(csvText, fileName) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildActiveScopeLabel(ws, lang) {
+  const parts = [];
+  if (filterYearId) {
+    const yr = ws.academicYears.find((y) => y.id === filterYearId);
+    if (yr) parts.push(yr.name);
+  }
+  if (filterClassId && filterClassId !== '__none__') {
+    const cls = ws.classes.find((c) => c.id === filterClassId);
+    if (cls) parts.push(displayEntityName(cls, lang));
+  }
+  if (filterSectionId) {
+    const sec = ws.sections.find((s) => s.id === filterSectionId);
+    if (sec) parts.push(displayEntityName(sec, lang));
+  }
+  return parts.join(' · ');
+}
+
+function handleDownloadStudentTemplate(ws, lang) {
+  const tpl = buildStudentsTemplateSheets({
+    lang,
+    scopeLabel: buildActiveScopeLabel(ws, lang),
+  });
+  downloadMarksExcelWorkbook(tpl)
+    .then((res) => {
+      showToast(
+        L(
+          lang,
+          `নমুনা Excel ডাউনলোড হয়েছে (${res.filename})।`,
+          `Sample Excel downloaded (${res.filename}).`,
+        ),
+        'success',
+      );
+    })
+    .catch(() => {
+      try {
+        downloadMarksCsvFallback({
+          filename: tpl.filename,
+          aoa: tpl.sheets[0]?.aoa || [],
+        });
+        showToast(
+          L(
+            lang,
+            'Excel ইঞ্জিন লোড না হওয়ায় CSV নমুনা ডাউনলোড হয়েছে (Excel-এ খোলা যাবে)।',
+            'Downloaded UTF-8 CSV sample instead (opens cleanly in Excel).',
+          ),
+          'warning',
+        );
+      } catch {
+        showToast(
+          L(lang, 'নমুনা ফাইল ডাউনলোড করা যায়নি।', 'Failed to download sample file.'),
+          'danger',
+        );
+      }
+    });
+}
+
+function openStudentsExcelPreviewModal({ container, aoa, fileName, ws, lang, numFmt }) {
+  const defaultYearId = filterYearId || ws.academicYears.find((y) => y.isCurrent)?.id || ws.academicYears[0]?.id || '';
+  const defaultClassId = filterClassId && filterClassId !== '__none__' ? filterClassId : '';
+  const defaultSectionId = defaultClassId ? filterSectionId : '';
+  const defaultGroupId = filterGroupId || '';
+
+  let targetScope = {
+    academicYearId: defaultYearId,
+    classId: defaultClassId,
+    sectionId: defaultSectionId,
+    groupId: defaultGroupId,
+  };
+
+  let latestParsed = parseStudentsImportAoa({
+    aoa,
+    existingStudents: ws.students,
+    scope: targetScope,
+  });
+
+  if (!latestParsed.ok) {
+    showToast(L(lang, latestParsed.errorBn, latestParsed.errorEn), 'danger');
+    return;
+  }
+
+  openModal({
+    title: L(lang, 'শিক্ষার্থী Excel আপলোড প্রিভিউ', 'Student Excel Upload Preview'),
+    maxWidth: '860px',
+    bodyHtml: `
+      <div class="stack-md">
+        <p class="mk-imp-note" style="margin:0;">
+          ${escapeHtml(L(
+            lang,
+            `ফাইল: ${fileName || 'Excel'} · আপলোডের আগে শিক্ষাবর্ষ, শ্রেণি ও শাখা নিশ্চিত করুন। ডুপ্লিকেট রোল বা আইডি স্বয়ংক্রিয়ভাবে বাদ দেওয়া হবে।`,
+            `File: ${fileName || 'Excel'} · Confirm academic year, class, and section before importing. Duplicate rolls or IDs are skipped automatically.`,
+          ))}
+        </p>
+
+        <div class="form-grid" id="stu-imp-scope-grid">
+          ${ws.academicYears.length > 0 ? `
+            <div class="form-group">
+              <label class="form-label" for="stu-imp-year">${escapeHtml(L(lang, 'শিক্ষাবর্ষ', 'Academic Year'))}</label>
+              <select id="stu-imp-year" class="form-select">
+                <option value="">${escapeHtml(L(lang, '— নির্বাচন নয় —', '— None —'))}</option>
+                ${ws.academicYears.map((y) => `<option value="${escapeHtml(y.id)}" ${targetScope.academicYearId === y.id ? 'selected' : ''}>${escapeHtml(y.name)}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+          ${ws.classes.length > 0 ? `
+            <div class="form-group">
+              <label class="form-label" for="stu-imp-class">${escapeHtml(L(lang, 'শ্রেণি', 'Class'))}</label>
+              <select id="stu-imp-class" class="form-select">
+                <option value="">${escapeHtml(L(lang, '— শ্রেণিহীন —', '— No Class —'))}</option>
+                ${ws.classes.map((c) => `<option value="${escapeHtml(c.id)}" ${targetScope.classId === c.id ? 'selected' : ''}>${escapeHtml(displayEntityName(c, lang))}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+          ${ws.sections.length > 0 ? `
+            <div class="form-group">
+              <label class="form-label" for="stu-imp-sec">${escapeHtml(L(lang, 'শাখা', 'Section'))}</label>
+              <select id="stu-imp-sec" class="form-select"></select>
+            </div>
+          ` : ''}
+          ${ws.groups.length > 0 ? `
+            <div class="form-group">
+              <label class="form-label" for="stu-imp-grp">${escapeHtml(L(lang, 'বিভাগ', 'Group'))}</label>
+              <select id="stu-imp-grp" class="form-select">
+                <option value="">${escapeHtml(L(lang, '— প্রযোজ্য নয় —', '— None —'))}</option>
+                ${ws.groups.map((g) => `<option value="${escapeHtml(g.id)}" ${targetScope.groupId === g.id ? 'selected' : ''}>${escapeHtml(displayEntityName(g, lang))}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+        </div>
+
+        <div id="stu-imp-preview-host"></div>
+      </div>
+    `,
+    actionsHtml: `
+      <button type="button" class="btn btn-outline" id="stu-imp-cancel">${escapeHtml(L(lang, 'বাতিল', 'Cancel'))}</button>
+      <button type="button" class="btn btn-primary" id="stu-imp-save" ${latestParsed.stats.valid === 0 ? 'disabled' : ''}>
+        ${icon('upload', 'icon-sm')}
+        <span id="stu-imp-save-label"></span>
+      </button>
+    `,
+    onMount: (root, close) => {
+      const yearEl = root.querySelector('#stu-imp-year');
+      const classEl = root.querySelector('#stu-imp-class');
+      const secEl = root.querySelector('#stu-imp-sec');
+      const grpEl = root.querySelector('#stu-imp-grp');
+      const previewHost = root.querySelector('#stu-imp-preview-host');
+      const saveBtn = root.querySelector('#stu-imp-save');
+      const saveLabel = root.querySelector('#stu-imp-save-label');
+
+      const syncSectionOptions = () => {
+        if (!secEl) return;
+        const filteredSecs = ws.sections.filter((s) => !targetScope.classId || s.classId === targetScope.classId);
+        if (!filteredSecs.some((s) => s.id === targetScope.sectionId)) {
+          targetScope.sectionId = '';
+        }
+        secEl.innerHTML = `<option value="">${escapeHtml(L(lang, '— শাখাহীন —', '— None —'))}</option>`
+          + filteredSecs.map((s) => `<option value="${escapeHtml(s.id)}" ${targetScope.sectionId === s.id ? 'selected' : ''}>${escapeHtml(displayEntityName(s, lang))}</option>`).join('');
+      };
+
+      const renderPreview = () => {
+        latestParsed = parseStudentsImportAoa({
+          aoa,
+          existingStudents: ws.students,
+          scope: targetScope,
+        });
+
+        const { stats, rows } = latestParsed;
+        const previewRows = rows.slice(0, 60);
+
+        if (saveBtn) saveBtn.disabled = stats.valid === 0;
+        if (saveLabel) {
+          saveLabel.textContent = L(
+            lang,
+            `সঠিক ${formatNumber(stats.valid, numFmt)} জন আপলোড করুন`,
+            `Import ${stats.valid} Valid Student(s)`,
+          );
+        }
+
+        if (!previewHost) return;
+        previewHost.innerHTML = `
+          <div class="mk-imp-stats">
+            <div class="mk-imp-stat"><span>${escapeHtml(L(lang, 'মোট সারি', 'Total Rows'))}</span><strong>${escapeHtml(formatNumber(stats.total, numFmt))}</strong></div>
+            <div class="mk-imp-stat is-pass"><span>${escapeHtml(L(lang, 'নতুন যোগযোগ্য', 'Ready to Import'))}</span><strong>${escapeHtml(formatNumber(stats.valid, numFmt))}</strong></div>
+            <div class="mk-imp-stat is-ex"><span>${escapeHtml(L(lang, 'ডুপ্লিকেট / বাদ', 'Duplicate / Skip'))}</span><strong>${escapeHtml(formatNumber(stats.duplicate, numFmt))}</strong></div>
+            <div class="mk-imp-stat is-err"><span>${escapeHtml(L(lang, 'ভুল / অসম্পূর্ণ', 'Invalid'))}</span><strong>${escapeHtml(formatNumber(stats.invalid, numFmt))}</strong></div>
+          </div>
+
+          ${stats.valid === 0 ? `
+            <p class="mk-imp-note is-warn">${escapeHtml(L(
+              lang,
+              'নতুন যোগ করার মতো কোনো শিক্ষার্থী নেই। রোল, নাম বা নির্বাচিত শ্রেণি/শাখা যাচাই করুন।',
+              'No new valid students found to import. Check roll, name, or selected class/section.',
+            ))}</p>
+          ` : ''}
+
+          <div class="mk-imp-table-wrap">
+            <table class="data-table mk-imp-table">
+              <thead>
+                <tr>
+                  <th class="col-center" style="width:52px;">${escapeHtml(L(lang, 'সারি', 'Row'))}</th>
+                  <th class="col-center" style="width:68px;">${escapeHtml(L(lang, 'রোল', 'Roll'))}</th>
+                  <th>${escapeHtml(L(lang, 'শিক্ষার্থীর নাম ও আইডি', 'Name & ID'))}</th>
+                  <th>${escapeHtml(L(lang, 'পিতা / মোবাইল', 'Father / Mobile'))}</th>
+                  <th class="col-center">${escapeHtml(L(lang, 'লিঙ্গ', 'Gender'))}</th>
+                  <th class="col-center">${escapeHtml(L(lang, 'অবস্থা', 'Status'))}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${previewRows.map((item) => {
+                  const d = item.data || {};
+                  const rowCls = item.status === 'invalid'
+                    ? 'mk-imp-row-err'
+                    : (item.status === 'duplicate' ? 'mk-imp-row-muted' : '');
+                  const pillCls = item.status === 'valid'
+                    ? 'is-pass'
+                    : (item.status === 'duplicate' ? 'is-exempt' : 'is-absent');
+                  const statusMsg = L(lang, item.messageBn, item.messageEn);
+                  const displayName = lang === 'bn'
+                    ? (d.nameBn || d.name || d.nameEn || '—')
+                    : (d.nameEn || d.name || d.nameBn || '—');
+                  return `
+                    <tr class="${rowCls}">
+                      <td class="col-center tabular-nums">${escapeHtml(formatNumber(item.rowNumber, numFmt))}</td>
+                      <td class="col-center tabular-nums"><strong>${escapeHtml(d.roll || '—')}</strong></td>
+                      <td>
+                        <div>${escapeHtml(displayName)}${d.studentCode ? ` <span class="sub-code-tag">${escapeHtml(d.studentCode)}</span>` : ''}</div>
+                        ${lang === 'bn' && d.nameEn && d.nameEn !== displayName ? `<div class="acad-subtext">${escapeHtml(d.nameEn)}</div>` : ''}
+                      </td>
+                      <td>
+                        <div>${escapeHtml(d.fatherName || '—')}</div>
+                        ${d.mobile ? `<div class="acad-subtext tabular-nums">${escapeHtml(d.mobile)}</div>` : ''}
+                      </td>
+                      <td class="col-center">${escapeHtml(d.gender ? getGenderLabel(d.gender, lang) : '—')}</td>
+                      <td class="col-center">
+                        <span class="mk-pill ${pillCls}" title="${escapeHtml(statusMsg)}">${escapeHtml(statusMsg)}</span>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          ${rows.length > previewRows.length ? `
+            <p class="mk-imp-note">${escapeHtml(L(
+              lang,
+              `মোট ${formatNumber(rows.length, numFmt)}টি সারির মধ্যে প্রথম ${formatNumber(previewRows.length, numFmt)}টি দেখানো হয়েছে। আপলোডের সময় সব সঠিক সারি সংরক্ষিত হবে।`,
+              `Showing first ${previewRows.length} of ${rows.length} rows. All valid rows will be imported.`,
+            ))}</p>
+          ` : ''}
+        `;
+      };
+
+      syncSectionOptions();
+      renderPreview();
+
+      yearEl?.addEventListener('change', () => {
+        targetScope.academicYearId = yearEl.value;
+        renderPreview();
+      });
+      classEl?.addEventListener('change', () => {
+        targetScope.classId = classEl.value;
+        syncSectionOptions();
+        renderPreview();
+      });
+      secEl?.addEventListener('change', () => {
+        targetScope.sectionId = secEl.value;
+        renderPreview();
+      });
+      grpEl?.addEventListener('change', () => {
+        targetScope.groupId = grpEl.value;
+        renderPreview();
+      });
+
+      root.querySelector('#stu-imp-cancel')?.addEventListener('click', close);
+      saveBtn?.addEventListener('click', async () => {
+        const validProfiles = latestParsed.rows
+          .filter((r) => r.status === 'valid')
+          .map((r) => r.data);
+        if (validProfiles.length === 0) return;
+
+        saveBtn.disabled = true;
+        try {
+          const res = await bulkImportStudentProfiles(validProfiles, targetScope);
+          close();
+          showToast(
+            L(
+              lang,
+              `${formatNumber(res.added, numFmt)} জন শিক্ষার্থী সফলভাবে আপলোড হয়েছে${res.skipped > 0 ? ` (${formatNumber(res.skipped, numFmt)}টি বাদ)` : ''}।`,
+              `Imported ${res.added} student(s)${res.skipped > 0 ? ` (${res.skipped} skipped)` : ''}.`,
+            ),
+            'success',
+          );
+          await renderStudentsDirectoryModule(container, { reloadDb: true });
+        } catch (err) {
+          saveBtn.disabled = false;
+          showToast(getErrText(err, lang), 'danger');
+        }
+      });
+    },
+  });
+}
+
+async function handleStudentExcelFileSelected({ container, file, ws, lang, numFmt }) {
+  if (!file) return;
+  try {
+    const readRes = await readExcelFileToAoa(file);
+    openStudentsExcelPreviewModal({
+      container,
+      aoa: readRes.aoa,
+      fileName: file.name,
+      ws,
+      lang,
+      numFmt,
+    });
+  } catch (err) {
+    showToast(getErrText(err, lang), 'danger');
+  }
 }
 
 function openStudentFormModal(container, ws, existing = null) {
@@ -584,14 +914,18 @@ function renderTableBody(container, ws) {
         <div class="empty-state">
           <div class="empty-state-icon">${icon('users')}</div>
           <div class="empty-state-title">${escapeHtml(L(lang, 'এখনো কোনো শিক্ষার্থী যোগ করা হয়নি', 'No students added yet'))}</div>
-          <div class="empty-state-desc">${escapeHtml(L(lang, 'একজন করে বিস্তারিত প্রোফাইল তৈরি করুন অথবা একসাথে রোল ও নাম পেস্ট করে পুরো শ্রেণির তালিকা তৈরি করুন।', 'Add detailed student profiles individually or paste Roll & Name lines to import an entire class at once.'))}</div>
+          <div class="empty-state-desc">${escapeHtml(L(lang, 'একজন করে বিস্তারিত প্রোফাইল তৈরি করুন, Excel ফাইল আপলোড করুন অথবা রোল ও নাম পেস্ট করে পুরো শ্রেণির তালিকা তৈরি করুন।', 'Add detailed student profiles individually, upload an Excel file, or paste Roll & Name lines to import a class.'))}</div>
           <div class="row-wrap" style="justify-content:center;">
-            <button type="button" class="btn btn-outline" id="stu-empty-bulk">${icon('upload', 'icon-sm')} ${escapeHtml(L(lang, 'একসাথে যোগ (Paste)', 'Bulk Import'))}</button>
+            <button type="button" class="btn btn-outline" id="stu-empty-excel">${icon('upload', 'icon-sm')} ${escapeHtml(L(lang, 'Excel আপলোড', 'Upload Excel'))}</button>
+            <button type="button" class="btn btn-outline" id="stu-empty-bulk">${icon('plus', 'icon-sm')} ${escapeHtml(L(lang, 'একসাথে যোগ (Paste)', 'Bulk Paste'))}</button>
             <button type="button" class="btn btn-primary" id="stu-empty-add">+ ${escapeHtml(L(lang, 'নতুন শিক্ষার্থী', 'Add Student'))}</button>
           </div>
         </div>
       </div>
     `;
+    host.querySelector('#stu-empty-excel')?.addEventListener('click', () => {
+      container.querySelector('#stu-excel-file-input')?.click();
+    });
     host.querySelector('#stu-empty-bulk')?.addEventListener('click', () => openBulkImportModal(container, ws));
     host.querySelector('#stu-empty-add')?.addEventListener('click', () => openStudentFormModal(container, ws, null));
     return;
@@ -843,12 +1177,51 @@ export async function renderStudentsDirectoryModule(container, { reloadDb = true
       </div>
 
       ${renderKpiStrip(stats, lang, numFmt)}
+
+      <div class="mk-excel-bar">
+        <div class="mk-excel-info">
+          <span class="mk-excel-title">${escapeHtml(L(lang, 'Excel এর মাধ্যমে শিক্ষার্থী আপলোড', 'Upload Students via Excel'))}</span>
+          <span class="mk-excel-desc">${escapeHtml(L(
+            lang,
+            'নমুনা Excel ফাইল ডাউনলোড করে রোল, নাম ও অভিভাবকের তথ্য পূরণ করে একবারে আপলোড করুন।',
+            'Download the sample .xlsx template, fill roll, name, and guardian info, then upload in bulk.',
+          ))}</span>
+        </div>
+        <div class="mk-excel-actions">
+          <input type="file" id="stu-excel-file-input" accept=".xlsx,.xls,.csv,.ods" hidden />
+          <button type="button" class="btn btn-outline btn-sm mk-excel-btn" id="stu-excel-template-btn">
+            ${icon('download', 'icon-sm')}
+            ${escapeHtml(L(lang, 'নমুনা ডাউনলোড', 'Download Sample'))}
+          </button>
+          <button type="button" class="btn btn-primary btn-sm mk-excel-btn" id="stu-excel-import-btn">
+            ${icon('upload', 'icon-sm')}
+            ${escapeHtml(L(lang, 'Excel আপলোড', 'Upload Excel'))}
+          </button>
+        </div>
+      </div>
+
       <div id="stu-list-host"></div>
     </div>
   `;
 
+  // Warm up local SheetJS silently so mobile downloads fire synchronously on tap.
+  setTimeout(() => {
+    preloadXlsx().catch(() => {});
+  }, 120);
+
   container.querySelector('#stu-add-btn')?.addEventListener('click', () => openStudentFormModal(container, ws, null));
   container.querySelector('#stu-bulk-btn')?.addEventListener('click', () => openBulkImportModal(container, ws));
+  container.querySelector('#stu-excel-template-btn')?.addEventListener('click', () => handleDownloadStudentTemplate(ws, lang));
+  container.querySelector('#stu-excel-import-btn')?.addEventListener('click', () => {
+    container.querySelector('#stu-excel-file-input')?.click();
+  });
+  container.querySelector('#stu-excel-file-input')?.addEventListener('change', async (e) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    await handleStudentExcelFileSelected({ container, file, ws, lang, numFmt });
+  });
   container.querySelector('#stu-export-btn')?.addEventListener('click', () => {
     const filtered = getFilteredList(ws);
     if (filtered.length === 0) {
