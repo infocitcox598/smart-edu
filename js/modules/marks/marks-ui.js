@@ -45,7 +45,9 @@ import {
   parseMatrixImportAoa,
 } from './marks-excel-service.js';
 import {
+  preloadXlsx,
   downloadMarksExcelWorkbook,
+  downloadMarksCsvFallback,
   readExcelFileToAoa,
 } from './marks-excel.js';
 
@@ -508,10 +510,11 @@ async function handleSaveCurrent(container) {
 async function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubject, students, lang }) {
   if (!exam || examSubjects.length === 0) return;
   const noLabel = getNoMarkDisplayLabel(getState().prefs, lang);
+  let workbookSpec = null;
   try {
     if (entryMode === 'subject' && activeSubject) {
       const existingMap = buildExistingMarkMapForSubject(ws, exam, activeSubject);
-      const workbookSpec = buildSubjectTemplateSheets({
+      workbookSpec = buildSubjectTemplateSheets({
         exam,
         examSubject: activeSubject,
         students,
@@ -519,13 +522,12 @@ async function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubje
         lang,
         noLabel,
       });
-      await downloadMarksExcelWorkbook(workbookSpec);
     } else {
       const classMap = new Map(ws.classes.map((c) => [c.id, displayEntityName(c, lang)]));
       const activeClassId = exam.classId || filterClassId;
       const classLabel = activeClassId ? (classMap.get(activeClassId) || '') : L(lang, 'সকল শ্রেণি', 'All Classes');
       const existingMatrixMap = buildExistingMarkMapForMatrix(ws, exam, students, examSubjects);
-      const workbookSpec = buildMatrixTemplateSheets({
+      workbookSpec = buildMatrixTemplateSheets({
         exam,
         classLabel,
         examSubjects,
@@ -534,21 +536,42 @@ async function handleDownloadExcelTemplate({ ws, exam, examSubjects, activeSubje
         lang,
         noLabel,
       });
-      await downloadMarksExcelWorkbook(workbookSpec);
     }
+
+    await downloadMarksExcelWorkbook(workbookSpec);
     showToast(
       L(
         lang,
         students.length > 0
-          ? 'শিক্ষার্থীদের তালিকাসহ নমুনা Excel ফাইল ডাউনলোড হয়েছে।'
-          : 'উদাহরণসহ নমুনা Excel ফাইল ডাউনলোড হয়েছে।',
+          ? 'শিক্ষার্থীদের তালিকাসহ নমুনা Excel ফাইল (.xlsx) ডাউনলোড হয়েছে।'
+          : 'উদাহরণসহ নমুনা Excel ফাইল (.xlsx) ডাউনলোড হয়েছে।',
         students.length > 0
-          ? 'Sample Excel template downloaded with current students.'
-          : 'Sample Excel template downloaded with example rows.',
+          ? 'Sample Excel template (.xlsx) downloaded with current students.'
+          : 'Sample Excel template (.xlsx) downloaded with example rows.',
       ),
       'success',
     );
   } catch (err) {
+    console.error('Excel template download failed, falling back to CSV:', err);
+    if (workbookSpec?.sheets?.[0]?.aoa) {
+      try {
+        downloadMarksCsvFallback({
+          filename: workbookSpec.filename,
+          aoa: workbookSpec.sheets[0].aoa,
+        });
+        showToast(
+          L(
+            lang,
+            'Excel (.csv) নমুনা ফাইল ডাউনলোড হয়েছে—এটি সরাসরি Microsoft Excel-এ খোলা যাবে।',
+            'Downloaded Excel-compatible (.csv) template.',
+          ),
+          'success',
+        );
+        return;
+      } catch (csvErr) {
+        console.error('CSV fallback download failed:', csvErr);
+      }
+    }
     showToast(getErrText(err, lang), 'danger');
   }
 }
@@ -2076,6 +2099,11 @@ export async function renderMarksEntryModule(container, { reloadDb = true, prese
   });
 
   if (exam && examSubjects.length > 0) {
+    // Quietly warm up SheetJS in background so tapping Download Sample fires synchronously on mobile
+    setTimeout(() => {
+      preloadXlsx().catch(() => { /* fallback handles offline cold click */ });
+    }, 120);
+
     if (entryMode === 'subject' && activeSubject) {
       renderSubjectGrid(container, ws, exam, activeSubject, students, gradingSystem);
     } else if (entryMode === 'student') {

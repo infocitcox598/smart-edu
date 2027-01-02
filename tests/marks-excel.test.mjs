@@ -6,6 +6,7 @@ import {
   normalizeRollKey,
   sanitizeSheetName,
   buildMarksExcelFileName,
+  aoaToCsvUtf8Bom,
   buildSubjectTemplateSheets,
   buildMatrixTemplateSheets,
   parseSubjectImportAoa,
@@ -40,7 +41,11 @@ test('normalizeHeaderLabel, normalizeRollKey, sanitizeSheetName, and filename bu
   assert.equal(normalizeRollKey('1'), 'num:1');
   assert.equal(normalizeRollKey('১০'), 'num:10');
   assert.equal(sanitizeSheetName('Math / Sec:A * 2027?'), 'Math Sec A 2027');
-  assert.match(buildMarksExcelFileName({ examName: 'Annual Exam', label: 'Bangla', mode: 'subject' }), /\.xlsx$/);
+  const fname = buildMarksExcelFileName({ examName: 'Annual Exam', label: 'বাংলা', mode: 'subject' });
+  assert.match(fname, /^[a-z0-9_-]+\.xlsx$/);
+  const csv = aoaToCsvUtf8Bom([['রোল', 'নাম'], ['1', 'A, "B"']]);
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.ok(csv.includes('"A, ""B"""'));
 });
 
 test('buildSubjectTemplateSheets pre-fills students, existing marks, and sample rows when empty', () => {

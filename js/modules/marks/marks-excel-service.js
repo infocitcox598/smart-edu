@@ -54,17 +54,45 @@ export function sanitizeSheetName(name, fallback = 'Marks') {
 }
 
 /**
- * Generates a safe downloadable .xlsx filename.
+ * Generates an ASCII-safe downloadable .xlsx filename so Android/iOS browsers
+ * and WebViews never reject non-ASCII download attributes.
  */
 export function buildMarksExcelFileName({ examName = '', label = '', mode = 'subject' } = {}) {
-  const safe = (v) =>
+  const safeAscii = (v) =>
     String(v ?? '')
       .trim()
-      .replace(/[\\/:*?"<>|]+/g, '-')
-      .replace(/\s+/g, '-')
-      .slice(0, 32);
-  const parts = ['marks', mode === 'student' ? 'class' : 'subject', safe(examName), safe(label)].filter(Boolean);
-  return `${parts.join('_') || 'smart-edu-marks'}.xlsx`;
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 28);
+  const parts = ['smart-edu-marks', mode === 'student' ? 'class' : 'subject', safeAscii(examName), safeAscii(label)].filter(Boolean);
+  return `${parts.join('-') || 'smart-edu-marks'}.xlsx`;
+}
+
+/**
+ * Converts a 2D array (AOA) into an Excel-friendly UTF-8 CSV string with BOM.
+ */
+export function aoaToCsvUtf8Bom(aoa = []) {
+  const esc = (cell) => {
+    const str = String(cell ?? '');
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  return '\uFEFF' + aoa.map((row) => (Array.isArray(row) ? row.map(esc).join(',') : '')).join('\r\n');
+}
+
+function makeUniqueSheetName(desired, usedNames, fallback = 'Marks') {
+  const base = sanitizeSheetName(desired, fallback);
+  if (!usedNames.has(base.toLowerCase())) {
+    usedNames.add(base.toLowerCase());
+    return base;
+  }
+  const alt = sanitizeSheetName(`${base.slice(0, 28)} 2`, `${fallback} 2`);
+  usedNames.add(alt.toLowerCase());
+  return alt;
 }
 
 function buildStudentRollMap(students) {
@@ -190,6 +218,10 @@ export function buildSubjectTemplateSheets({
     subjectName: examSubject?.subjectName || '',
   });
 
+  const usedSheetNames = new Set();
+  const mainSheetName = makeUniqueSheetName(examSubject?.subjectName || 'Marks', usedSheetNames, 'Marks');
+  const infoSheetName = makeUniqueSheetName(lang === 'bn' ? 'নির্দেশনা' : 'Instructions', usedSheetNames, 'Instructions');
+
   return {
     filename: buildMarksExcelFileName({
       examName: exam?.nameEn || exam?.nameBn || '',
@@ -198,12 +230,12 @@ export function buildSubjectTemplateSheets({
     }),
     sheets: [
       {
-        name: sanitizeSheetName(examSubject?.subjectName || 'Marks', 'Marks'),
+        name: mainSheetName,
         aoa: rows,
         cols: colWidths,
       },
       {
-        name: lang === 'bn' ? 'নির্দেশনা' : 'Instructions',
+        name: infoSheetName,
         aoa: instructionsRows,
         cols: [{ wch: 24 }, { wch: 68 }],
       },
@@ -275,6 +307,10 @@ export function buildMatrixTemplateSheets({
     examName: lang === 'bn' ? (exam?.nameBn || exam?.nameEn || '') : (exam?.nameEn || exam?.nameBn || ''),
   });
 
+  const usedSheetNames = new Set();
+  const mainSheetName = makeUniqueSheetName(classLabel || 'Class Marks', usedSheetNames, 'Class Marks');
+  const infoSheetName = makeUniqueSheetName(lang === 'bn' ? 'নির্দেশনা' : 'Instructions', usedSheetNames, 'Instructions');
+
   return {
     filename: buildMarksExcelFileName({
       examName: exam?.nameEn || exam?.nameBn || '',
@@ -283,12 +319,12 @@ export function buildMatrixTemplateSheets({
     }),
     sheets: [
       {
-        name: sanitizeSheetName(classLabel || 'Class Marks', 'Class Marks'),
+        name: mainSheetName,
         aoa: rows,
         cols: colWidths,
       },
       {
-        name: lang === 'bn' ? 'নির্দেশনা' : 'Instructions',
+        name: infoSheetName,
         aoa: instructionsRows,
         cols: [{ wch: 24 }, { wch: 68 }],
       },
